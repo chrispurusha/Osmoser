@@ -47,18 +47,19 @@
 #define FORM_AMP_ATTACK_RATE     (9)  // I: SG1 frequency
 #define FORM_AMP_DECAY_RATE      (10) // J: SG2 frequency
 #define FORM_TRIGGER             (11) // K: the gate, the attack SGs' trigger
-#define FORM_AMP_DECAY_START     (12) // L: SG1 ending, SG2's trigger
+#define FORM_AMP_DECAY_START     (25) // C': SG2's trigger (notes §23: after U and V)
 #define FORM_AMP_ATTACK          (13) // M: SG1 ramp up x gate
 #define FORM_AMP                 (14) // N: the amplifier, its persistence the release
 #define FORM_FLT_ATTACK_RATE     (15) // O: SG3 frequency
 #define FORM_FLT_DECAY_RATE      (16) // P: SG4 frequency
-#define FORM_FLT_DECAY_START     (17) // Q: SG3 ending, SG4's trigger
+#define FORM_FLT_DECAY_START     (26) // D': SG4's trigger
 #define FORM_FLT_ATTACK          (18) // R: SG3 ramp up x10 x gate
 #define FORM_FLT_ENV             (19) // S: the filter envelope in kHz, added to the cutoff
 #define FORM_AMP_GATE            (20) // T: the gate, its persistence the amp release
+#define FORM_HALF_GATE           (21) // U: 0.5 while a key is down
 #define FORM_AMP_ENDED           (22) // V: SG1 pulse at end
 #define FORM_FLT_ENDED           (23) // A': SG3 pulse at end
-#define FORM_FLT_GATE            (24) // B': the gate, its persistence the filter release
+#define FORM_FLT_GATE            (24) // B': the gate
 
 #define MACRO_OSC1_SHAPE         (7)  // m7
 #define MACRO_OSC2_SHAPE         (8)
@@ -89,6 +90,7 @@
 #define PERSIST_GAP_S            (0.04)
 #define MAT_POKE_POLY            (39)
 #define MAT_POKE_MONO_FUNC       (46)
+#define MAT_POKE_EXPANDABLE      (11) // idOkExpPoly
 #define DEFAULT_POLYPHONY        (4)
 
 #define CC_POST                  (18) // HakenMidi.h ch1 Post
@@ -355,6 +357,7 @@ typedef struct {
     uint8_t scaleMacro;                 // 0 for none
     uint8_t negW;                       // notes §17: with it, the height is read as height / 100 - 1
     uint8_t height;                     // 0 means 1.00 (HEIGHT_ONE)
+    uint8_t persist;                    // persistence: the release, on the attack formulas
 } tEnvFormula;
 
 static uint8_t env_height(uint8_t height) {
@@ -366,11 +369,12 @@ static uint8_t env_height(uint8_t height) {
 
 static void env_formula(tHakenMessage * m, uint8_t formula, tEnvFormula f) {
     const tHakenPoke pokes[] = {
-        {kIdFormOp,                                                0}, {kIdShapeW,  f.shapeW                                                             }, {kIdSgW,    f.sgW   }, {kIdMultW,   f.multW  },
-        {kIdScaleW, (uint8_t)((f.scaleMacro != 0) ? SCALE_MACRO : 0)}, {kIdSWMacr,  (uint8_t)((f.scaleMacro != 0) ? HAKEN_MACRO_SELECT(f.scaleMacro) : 0)},
-        {kIdNegW,   f.negW                                          }, {kIdHeightW, env_height(f.height)                                                 }, {kIdVBegX,         0}, {kIdVEndX,           0},
-        {kIdAncOp,  f.ancOp                                         }, {kIdAncVal,  f.ancVal                                                             }, {kIdAncOp2, f.ancOp2}, {kIdAncVal2, f.ancVal2},
-        {kIdInterp,                                                0}, // notes §14: the default 40 lagged a 10 ms attack by about as much again
+        {kIdFormOp,                                                 0}, {kIdShapeW,  f.shapeW                                                             }, {kIdSgW,    f.sgW   }, {kIdMultW,   f.multW  },
+        {kIdScaleW,  (uint8_t)((f.scaleMacro != 0) ? SCALE_MACRO : 0)}, {kIdSWMacr,  (uint8_t)((f.scaleMacro != 0) ? HAKEN_MACRO_SELECT(f.scaleMacro) : 0)},
+        {kIdNegW,    f.negW                                          }, {kIdHeightW, env_height(f.height)                                                 }, {kIdVBegX,         0}, {kIdVEndX,           0},
+        {kIdAncOp,   f.ancOp                                         }, {kIdAncVal,  f.ancVal                                                             }, {kIdAncOp2, f.ancOp2}, {kIdAncVal2, f.ancVal2},
+        {kIdInterp,                                                 0}, // notes §14: the default 40 lagged a 10 ms attack by about as much again
+        {kIdPersist, f.persist                                       },
     };
 
     haken_formula(m, formula, pokes, COUNT(pokes));
@@ -385,11 +389,11 @@ static uint8_t touch_floor(double touch) {
 
 static void amp_gate_formula(tHakenMessage * m) {
     const tHakenPoke pokes[] = {
-        {kIdFormOp,  FORM_W_TIMES_SUM}, {kIdSgW,     SG_GATED      }, {kIdMultW,   MULT_1}, {kIdHeightW, HEIGHT_ONE                              }, {kIdScaleW, 0},
-        {kIdVBegX,                  0}, {kIdVEndX,                0},
-        {kIdTransZ,  TRANS_SQUARED   }, {kIdMultZ,   MULT_1        }, {kIdNegBegZ,      0}, {kIdVBegZ,   touch_floor(panel_value(kSubTouchLevel))},
-        {kIdNegEndZ,                0}, {kIdVEndZ,   HEIGHT_ONE    },
-        {kIdInterp,                 0}, {kIdPersist, (uint8_t)step(panel_value(kSubAmpRelease), PERSIST_STEPS)},
+        {kIdFormOp,  FORM_W_TIMES_SUM}, {kIdSgW,     SG_GATED  }, {kIdMultW,   MULT_1}, {kIdHeightW, HEIGHT_ONE                              }, {kIdScaleW, 0},
+        {kIdVBegX,                  0}, {kIdVEndX,            0},
+        {kIdTransZ,  TRANS_SQUARED   }, {kIdMultZ,   MULT_1    }, {kIdNegBegZ,      0}, {kIdVBegZ,   touch_floor(panel_value(kSubTouchLevel))},
+        {kIdNegEndZ,                0}, {kIdVEndZ,   HEIGHT_ONE},
+        {kIdInterp,                 0}, {kIdPersist,          0},
     };
 
     haken_formula(m, FORM_AMP_GATE, pokes, COUNT(pokes));
@@ -402,21 +406,25 @@ static void envelope_formulas(tHakenMessage * m) {
     // notes §18: release is a gate with persistence; nothing is stopped at key-up
     amp_gate_formula(m);
     env_formula(m, FORM_FLT_GATE, (tEnvFormula){SG_GATED, 0, MULT_1, ANC_NONE, ANC_NONE, 0});
-    env_formula(m, FORM_TRIGGER, (tEnvFormula){SG_GATED, 0, MULT_1, ANC_NONE, ANC_NONE, 0});
+    env_formula(m, FORM_HALF_GATE, (tEnvFormula){SG_GATED, 0, MULT_1, ANC_NONE, ANC_NONE, 0, 0, HEIGHT_HALF});
+    // notes §22: the attack SGs are stopped at key-up, so they rest at 0 for the next note
+    env_formula(m, FORM_TRIGGER, (tEnvFormula){SG_GATED, 0, MULT_1, ANC_SUB, ANC_HALF, ANC_NONE, 0});
 
     macro_formula(m, FORM_AMP_ATTACK_RATE, MULT_100, MACRO_AMP_ATTACK);
     macro_formula(m, FORM_AMP_DECAY_RATE, MULT_100, MACRO_AMP_DECAY);
     env_formula(m, FORM_AMP_ENDED, (tEnvFormula){sg1, SHAPE_PULSE_END, MULT_1, ANC_NONE, ANC_NONE, 0});
-    env_formula(m, FORM_AMP_DECAY_START, (tEnvFormula){sg1, SHAPE_RAMP_UP, MULT_1, ANC_SUB, ANC_HALF, ANC_ADD, ANC_FORMULA(FORM_AMP_ENDED), 0, 0, HEIGHT_HALF});
-    env_formula(m, FORM_AMP_ATTACK, (tEnvFormula){sg1, SHAPE_RAMP_UP, MULT_1, ANC_MUL, ANC_FORMULA(FORM_AMP_GATE), ANC_NONE, 0});
+    env_formula(m, FORM_AMP_DECAY_START, (tEnvFormula){sg1, SHAPE_RAMP_UP, MULT_1, ANC_SUB, ANC_FORMULA(FORM_HALF_GATE), ANC_ADD, ANC_FORMULA(FORM_AMP_ENDED), 0, 0, HEIGHT_HALF});
+    env_formula(m, FORM_AMP_ATTACK, (tEnvFormula){sg1, SHAPE_RAMP_UP, MULT_1, ANC_MUL, ANC_FORMULA(FORM_AMP_GATE), ANC_NONE, 0, 0, 0,
+                                                  (uint8_t)step(panel_value(kSubAmpRelease), PERSIST_STEPS)});
     // notes §16: the decay is 1 - (ramp up x depth), its SG held stopped until the attack ends
     env_formula(m, FORM_AMP, (tEnvFormula){sg2, SHAPE_RAMP_UP, MULT_1, ANC_ADD, ANC_ONE, ANC_MUL, ANC_FORMULA(FORM_AMP_ATTACK), MACRO_AMP_DECAY_DEPTH, 1, HEIGHT_MINUS_ONE});
 
     macro_formula(m, FORM_FLT_ATTACK_RATE, MULT_100, MACRO_FLT_ATTACK);
     macro_formula(m, FORM_FLT_DECAY_RATE, MULT_100, MACRO_FLT_DECAY);
     env_formula(m, FORM_FLT_ENDED, (tEnvFormula){sg3, SHAPE_PULSE_END, MULT_1, ANC_NONE, ANC_NONE, 0});
-    env_formula(m, FORM_FLT_DECAY_START, (tEnvFormula){sg3, SHAPE_RAMP_UP, MULT_1, ANC_SUB, ANC_HALF, ANC_ADD, ANC_FORMULA(FORM_FLT_ENDED), 0, 0, HEIGHT_HALF});
-    env_formula(m, FORM_FLT_ATTACK, (tEnvFormula){sg3, SHAPE_RAMP_UP, MULT_10, ANC_MUL, ANC_FORMULA(FORM_FLT_GATE), ANC_NONE, 0});
+    env_formula(m, FORM_FLT_DECAY_START, (tEnvFormula){sg3, SHAPE_RAMP_UP, MULT_1, ANC_SUB, ANC_FORMULA(FORM_HALF_GATE), ANC_ADD, ANC_FORMULA(FORM_FLT_ENDED), 0, 0, HEIGHT_HALF});
+    env_formula(m, FORM_FLT_ATTACK, (tEnvFormula){sg3, SHAPE_RAMP_UP, MULT_10, ANC_MUL, ANC_FORMULA(FORM_FLT_GATE), ANC_NONE, 0, 0, 0,
+                                                  (uint8_t)step(panel_value(kSubFltRelease), PERSIST_STEPS)});
     env_formula(m, FORM_FLT_ENV, (tEnvFormula){sg4, SHAPE_RAMP_UP, MULT_1, ANC_ADD, ANC_MACRO(MACRO_FLT_AMOUNT), ANC_MUL, ANC_FORMULA(FORM_FLT_ATTACK),
                                                MACRO_FLT_DECAY_DEPTH, 1, HEIGHT_MINUS_ONE});
 }
@@ -524,13 +532,15 @@ void subtractive_tick(void) {
     }
 }
 
-static uint8_t gPolyphony = DEFAULT_POLYPHONY;   // what POLY restores: the sound's own, when read back
+static uint8_t gPolyphony  = DEFAULT_POLYPHONY;   // what POLY restores: the sound's own, when read back
+static uint8_t gExpandable = 1;
 
 static void play_mode(tHakenMessage * m) {
     bool             mono    = step(panel_value(kSubPlayMode), 1) == 1;
     const tHakenPoke pokes[] = {
-        {MAT_POKE_POLY,      mono ? (uint8_t)1 : gPolyphony},
-        {MAT_POKE_MONO_FUNC, kMonoFuncIds[step(panel_value(kSubMonoMode), COUNT(kMonoModes) - 1)]},
+        {MAT_POKE_POLY,       mono ? (uint8_t)1 : gPolyphony },
+        {MAT_POKE_EXPANDABLE, mono ? (uint8_t)0 : gExpandable},   // notes §21: else base polyphony 1 is tripled
+        {MAT_POKE_MONO_FUNC,  kMonoFuncIds[step(panel_value(kSubMonoMode), COUNT(kMonoModes) - 1)]},
     };
 
     haken_pokes(m, kHakenStreamMat, pokes, COUNT(pokes));
@@ -602,7 +612,7 @@ static void control_messages(tHakenMessage * m, uint32_t id, double v) {
             haken_macro(m, MACRO_AMP_DECAY_DEPTH, 1.0 - v);
             break;
         case kSubAmpRelease:
-            hold_persistence(FORM_AMP_GATE, v);
+            hold_persistence(FORM_AMP_ATTACK, v);
             break;
         case kSubFltAttack:
             haken_macro(m, MACRO_FLT_ATTACK, rate_macro(v));
@@ -615,7 +625,7 @@ static void control_messages(tHakenMessage * m, uint32_t id, double v) {
             filter_env_depths(m);
             break;
         case kSubFltRelease:
-            hold_persistence(FORM_FLT_GATE, v);
+            hold_persistence(FORM_FLT_ATTACK, v);
             break;
         default:
             break;
@@ -657,10 +667,8 @@ void subtractive_send_template(void) {
     }
 
     for (uint32_t id = 0; id < kSubControlCount; id++) {
-        if ((id == kSubAmpRelease) || (id == kSubTouchLevel) || (id == kSubMonoMode)) {   // sent with another
-        } else if (id == kSubFltRelease) {
-            haken_formula_poke(&m, FORM_FLT_GATE, kIdPersist, (uint8_t)step(panel_value(id), PERSIST_STEPS));
-        } else if (id != kSubOsc2Semi) {   // Octave 2 sends Semi's ratio too
+        if ((id == kSubAmpRelease) || (id == kSubFltRelease) || (id == kSubTouchLevel) || (id == kSubMonoMode)) { // in a formula, or sent with another
+        } else if (id != kSubOsc2Semi) {                                                                          // Octave 2 sends Semi's ratio too
             control_messages(&m, id, panel_value(id));
         }
     }
@@ -839,7 +847,8 @@ void subtractive_read_back(const tHakenPreset * p) {
     read_back_transpose(p);
 
     if (p->matPoke[MAT_POKE_POLY] > 1) {
-        gPolyphony = p->matPoke[MAT_POKE_POLY];
+        gPolyphony  = p->matPoke[MAT_POKE_POLY];
+        gExpandable = p->matPoke[MAT_POKE_EXPANDABLE];
     }
     panel_set_value(kSubPlayMode, (p->matPoke[MAT_POKE_POLY] == 1) ? 1.0 : 0.0);
     set_choice(kSubMonoMode, index_of(kMonoFuncIds, COUNT(kMonoFuncIds), p->matPoke[MAT_POKE_MONO_FUNC]), COUNT(kMonoModes) - 1);
@@ -849,7 +858,7 @@ void subtractive_read_back(const tHakenPreset * p) {
 }
 
 // The formulas a read-back needs that the configuration reply does not carry
-const uint8_t  kSubtractiveFormulas[]   = {FORM_AMP_GATE, FORM_FLT_GATE};
+const uint8_t  kSubtractiveFormulas[]   = {FORM_AMP_GATE, FORM_AMP_ATTACK, FORM_FLT_ATTACK};
 const uint32_t kSubtractiveFormulaCount = COUNT(kSubtractiveFormulas);
 
 bool subtractive_formulas_complete(const tHakenPreset * p) {
@@ -865,10 +874,13 @@ bool subtractive_formulas_complete(const tHakenPreset * p) {
 void subtractive_read_back_formulas(const tHakenPreset * p) {
     if (p->formulaRead[FORM_AMP_GATE]) {
         panel_set_value(kSubTouchLevel, clamp01(1.0 - (p->formula[FORM_AMP_GATE][kIdVBegZ] / 100.0)));
-        panel_set_value(kSubAmpRelease, p->formula[FORM_AMP_GATE][kIdPersist] / (double)PERSIST_STEPS);
     }
 
-    if (p->formulaRead[FORM_FLT_GATE]) {
-        panel_set_value(kSubFltRelease, p->formula[FORM_FLT_GATE][kIdPersist] / (double)PERSIST_STEPS);
+    if (p->formulaRead[FORM_AMP_ATTACK]) {
+        panel_set_value(kSubAmpRelease, p->formula[FORM_AMP_ATTACK][kIdPersist] / (double)PERSIST_STEPS);
+    }
+
+    if (p->formulaRead[FORM_FLT_ATTACK]) {
+        panel_set_value(kSubFltRelease, p->formula[FORM_FLT_ATTACK][kIdPersist] / (double)PERSIST_STEPS);
     }
 }
