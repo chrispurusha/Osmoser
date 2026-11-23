@@ -1,0 +1,142 @@
+/*
+ * Osmoser - an editor for EaganMatrix instruments.
+ *
+ * Copyright (C) 2026 Chris Turner <chris_purusha@icloud.com>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+// Notes: Docs/code-notes/hakenProtocol.c.md - "// notes §k" refers there.
+
+#include <math.h>
+#include <string.h>
+
+#include "hakenProtocol.h"
+
+// notes §1: a whole formula as the instrument itself sends one, in its order
+static const tHakenPoke kFormulaBase[] = {
+    { 50,  0}, { 40,  0}, { 39,  0}, { 56, 0}, {100, 0}, {57, 3}, {101,  3}, {  7,  0}, {  8,   0}, { 10, 0},
+    {  9,  0}, { 11,  0}, {  4,  0}, {  5, 0}, {  6, 0}, {43, 0}, { 49, 12}, { 53,  2}, { 54,  10}, { 60, 0},
+    { 61, 12}, {121,  0}, {123, 12}, {125, 0}, { 41, 3}, { 1, 3}, { 85,  1}, { 27,  0}, {  2,   3}, { 55, 0},
+    { 28,  0}, {  3,  3}, { 62,  2}, { 29, 0}, { 38, 0}, {66, 0}, { 67,  0}, {117,  0}, {119, 119}, {118, 0},
+    {124,  1}, { 44, 60}, {112,  0}, { 12, 0}, { 68, 0}, {13, 0}, { 42,  0}, { 14,  0}, { 73,   0}, { 15, 0},
+    { 45,  0}, { 16,  0}, { 75,  0}, { 17, 0}, { 46, 0}, {18, 0}, { 76,  0}, { 19,  0}, { 51,   0}, { 20, 0},
+    { 77,  0}, { 21,  0}, { 52,  0}, { 22, 0}, { 78, 0}, {23, 0}, { 58,  0}, { 24,  0}, { 79,   0}, { 25, 0},
+    { 59,  0}, { 26,  0}, { 80,  0}, { 63, 0}, { 96, 0}, {81, 0}, { 97,  0}, { 48, 40}, { 82,  40},
+};
+
+#define FORMULA_BASE_COUNT    (sizeof(kFormulaBase) / sizeof(kFormulaBase[0]))
+
+void haken_message_clear(tHakenMessage * m) {
+    m->length = 0;
+}
+
+static void put(tHakenMessage * m, uint8_t a, uint8_t b, uint8_t c) {
+    if ((m->length + 3) <= HAKEN_MESSAGE_MAX) {
+        m->bytes[m->length++] = a;
+        m->bytes[m->length++] = b & 0x7F;
+        m->bytes[m->length++] = c & 0x7F;
+    }
+}
+
+void haken_cc(tHakenMessage * m, uint8_t channel, uint8_t cc, uint8_t value) {
+    put(m, (uint8_t)(0xB0 | (channel & 0x0F)), cc, value);
+}
+
+// Two stream bytes ride on one channel 16 poly pressure message
+void haken_stream_pair(tHakenMessage * m, uint8_t a, uint8_t b) {
+    put(m, 0xA0 | kHakenCh16, a, b);
+}
+
+void haken_pokes(tHakenMessage * m, uint8_t stream, const tHakenPoke * pokes, uint32_t count) {
+    haken_cc(m, kHakenCh16, kHakenCcStream, stream);
+
+    for (uint32_t i = 0; i < count; i++) {
+        haken_stream_pair(m, pokes[i].id, pokes[i].value);
+    }
+}
+
+// notes §2
+void haken_text_stream(tHakenMessage * m, uint8_t stream, const char * text) {
+    size_t length = strlen(text);
+
+    haken_cc(m, kHakenCh16, kHakenCcStream, stream);
+
+    for (size_t i = 0; i < length; i += 2) {
+        haken_stream_pair(m, (uint8_t)text[i], (uint8_t)(((i + 1) < length) ? text[i + 1] : 0));
+    }
+
+    haken_cc(m, kHakenCh16, kHakenCcStream, kHakenStreamEnd);
+}
+
+void haken_matrix_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t value) {
+    haken_cc(m, kHakenCh16, kHakenCcRow, row);
+    haken_cc(m, kHakenCh16, kHakenCcCol, column);
+    haken_cc(m, kHakenCh16, kHakenCcMatVal, value);
+}
+
+// notes §1
+void haken_formula(tHakenMessage * m, uint8_t formula, const tHakenPoke * overrides, uint32_t count) {
+    haken_cc(m, kHakenCh16, kHakenCcFormSel, formula);
+    haken_cc(m, kHakenCh16, kHakenCcStream, kHakenStreamForm);
+
+    for (uint32_t i = 0; i < FORMULA_BASE_COUNT; i++) {
+        uint8_t value = kFormulaBase[i].value;
+
+        for (uint32_t k = 0; k < count; k++) {
+            if (overrides[k].id == kFormulaBase[i].id) {
+                value = overrides[k].value;
+            }
+        }
+
+        haken_stream_pair(m, kFormulaBase[i].id, value);
+    }
+}
+
+// One formula id, without rewriting the rest of the formula
+void haken_formula_poke(tHakenMessage * m, uint8_t formula, uint8_t id, uint8_t value) {
+    haken_cc(m, kHakenCh16, kHakenCcFormSel, formula);
+    haken_cc(m, kHakenCh16, kHakenCcStream, kHakenStreamForm);
+    haken_stream_pair(m, id, value);
+}
+
+// notes §3
+static uint8_t macro_cc(uint32_t macro) {
+    if (macro <= 6) {
+        return (uint8_t)(11 + macro);           // i..vi are cc12..cc17
+    }
+
+    if (macro <= 30) {
+        return (uint8_t)(40 + (macro - 7));     // m7..m30 are cc40..cc63
+    }
+    return (uint8_t)(102 + (macro - 31));       // m31..m48 are cc102..cc119
+}
+
+void haken_macro(tHakenMessage * m, uint32_t macro, double value) {
+    long word;
+
+    if ((macro < 1) || (macro > 48)) {
+        return;
+    }
+
+    if (macro <= 6) {                           // unipolar 0..1, 1.0 is 127 << 7
+        value = (value < 0.0) ? 0.0 : ((value > 1.0) ? 1.0 : value);
+        word  = lround(value * (127 << 7));
+    } else {                                    // bipolar -1..1 about 0x2000
+        value = (value < -1.0) ? -1.0 : ((value > 1.0) ? 1.0 : value);
+        word  = lround(0x2000 + (value * 0x2000));
+        word  = (word > 0x3FFF) ? 0x3FFF : word;
+    }
+    haken_cc(m, kHakenCh1, kHakenCcFracPed, (uint8_t)(word & 0x7F));
+    haken_cc(m, kHakenCh1, macro_cc(macro), (uint8_t)(word >> 7));
+}

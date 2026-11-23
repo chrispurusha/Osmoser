@@ -1,0 +1,80 @@
+/*
+ * Osmoser - an editor for EaganMatrix instruments.
+ *
+ * Copyright (C) 2026 Chris Turner <chris_purusha@icloud.com>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#ifndef __HAKEN_MIDI_H__
+#define __HAKEN_MIDI_H__
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "hakenProtocol.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define HAKEN_NAME_MAX    (64)
+#define HAKEN_PORT_MAX    (64)
+
+// What the instrument has told us, copied out under the lock
+typedef struct {
+    bool     connected;              // a port is open
+    bool     heard;                  // something has arrived on it
+    char     port[HAKEN_PORT_MAX];
+    char     hardware[32];
+    double   firmware;               // 0 until VersHi and VersLo have arrived
+    char     presetName[HAKEN_NAME_MAX];
+    uint32_t received;               // messages, for a sign of life
+} tHakenDevice;
+
+#define HAKEN_ROWS        (17)
+#define HAKEN_COLUMNS     (61)
+#define HAKEN_MACROS      (49)        // 1..48 used: i..vi, m7..m48
+#define HAKEN_FORMULAS    (45)        // 1..44 used: A..V, A'..V'
+
+// notes §4: the edit buffer as the last configuration reply and formula replies described it
+typedef struct {
+    uint32_t serial;                                // goes up each time a configuration reply completes
+    uint8_t  matrix[HAKEN_ROWS][HAKEN_COLUMNS];     // 0: no connection
+    uint8_t  matPoke[128];                          // s_Mat_Poke values by id
+    double   macro[HAKEN_MACROS];                   // as the instrument holds them: i..vi 0..1, m7.. -1..1
+    uint8_t  ch1[128];                              // channel 1 controllers (Pre, Post, ReciMix, ...)
+    uint8_t  formula[HAKEN_FORMULAS][128];          // s_Form_Poke values by formula and id
+    bool     formulaRead[HAKEN_FORMULAS];
+    uint32_t formulaSerial;                         // goes up each time a formula reply completes
+} tHakenPreset;
+
+void haken_midi_init(void ( *wake )(void));
+bool haken_midi_connect(const char * portName);            // NULL: the first port named haken, EaganMatrix or Continuum
+void haken_midi_disconnect(void);
+uint32_t haken_midi_port_names(char names[][HAKEN_PORT_MAX], uint32_t max);
+bool haken_midi_send(const tHakenMessage * m);
+void haken_midi_request_config(void);
+void haken_midi_keepalive(void);          // "Editor is here", once a second
+bool haken_midi_preset_changed(void);     // the instrument announced a new preset since last asked
+tHakenDevice haken_midi_device(void);
+void haken_midi_preset(tHakenPreset * out);
+void haken_midi_request_formula(uint8_t formula);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // __HAKEN_MIDI_H__

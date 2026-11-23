@@ -1,0 +1,41 @@
+# panel.c notes
+
+The panel follows AllAlike's (`../AllAlike/Docs/panel-layout.md`) and Sn2Alike's `sn2Draw.c`, simplified for an
+application window.
+
+## 1. `layout()`
+
+Sections flow left to right in signal order and wrap onto a new row when the next would not fit. Every control
+takes one column; a section's width is its count of columns.
+
+## 2. Two-option controls
+
+A choice of two flips on the release (CT 2026-11-22). Where one of the two says the thing is not happening (OFF,
+REST, BYPASS) the button is lit when on and dimmed when off; other pairs keep their colour.
+
+## 3. `panel_drag()`
+
+Vertical drag, a dial end to end in 200 units, a quarter of that with shift. The value runs unrounded while
+dragging and is sent only when the displayed step changes.
+
+## 4. Opening a list
+
+A list opens on the press. Its release is not a choice unless the pointer has moved more than 4 units, which is
+how a press-drag-release onto an entry still chooses it. SynthLib's menus make their choice on the release, so the
+application must pass releases to them (graphics.c notes §6).
+
+## 5. Modes and pages
+
+Two rows of tabs: the modes (SUBTRACTIVE, HAKEN) in steel blue, then the selected mode's pages (OSC, FILTER,
+GLOBAL) in green. Each mode remembers its page.
+
+## 6. `hit()`
+
+A choice answers only on its button (with draw_button's margin); a dial on its whole column, label and value
+included. The column-wide area on a choice opened its list from well above and below the button.
+
+## 7. Unavailable
+
+A mode can be made unavailable: its controls are drawn in RGB_PANEL_UNAVAILABLE (grey means only that), and a
+press on one calls the host's `unavailable()` instead of editing.
+

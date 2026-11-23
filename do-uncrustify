@@ -1,0 +1,8 @@
+#!/bin/zsh
+
+# To run: ./do-uncrustify
+
+setopt null_glob
+for f in src/*.h src/*.c src/*.cpp src/*.mm tools/*.c; do
+    uncrustify -c uncrustify.cfg --no-backup -q "$f"
+done

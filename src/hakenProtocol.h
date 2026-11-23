@@ -1,0 +1,131 @@
+/*
+ * Osmoser - an editor for EaganMatrix instruments.
+ *
+ * Copyright (C) 2026 Chris Turner <chris_purusha@icloud.com>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#ifndef __HAKEN_PROTOCOL_H__
+#define __HAKEN_PROTOCOL_H__
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Names follow Haken Audio's HakenMidi.h, so the two can be read side by side.
+enum {
+    kHakenCh1         = 0,
+    kHakenCh16        = 15,
+
+    kHakenCcFormSel   = 34,
+    kHakenCcRow       = 40,
+    kHakenCcCol       = 41,
+    kHakenCcMatVal    = 44,
+    kHakenCcMatOp     = 45,
+    kHakenCcStream    = 56,
+    kHakenCcFracPed   = 86,         // low 7 bits of macros m7..m48, sent just before their cc
+    kHakenCcFracPedEx = 97,         // low 7 bits of macros m49..m90
+    kHakenCcVersHi    = 102,
+    kHakenCcVersLo    = 103,
+    kHakenCcCvcHi     = 104,
+    kHakenCcTask      = 109,
+    kHakenCcEditor    = 116,
+
+    kHakenStreamName  = 0,
+    kHakenStreamText  = 1,
+    kHakenStreamForm  = 19,         // s_Form_Poke
+    kHakenStreamMat   = 20,         // s_Mat_Poke
+    kHakenStreamEnd   = 127,
+
+    kHakenTaskConfig  = 16,         // configToMidi
+
+    kHakenMatClear    = 125,        // ccMatOp: clear the matrix
+    kHakenMatStart    = 126,        // ccMatOp: matrix data follows
+    kHakenMatNoHilite = 119,        // ccMatOp: ends the matrix in a configuration reply
+    kHakenMatW        = 45,         // ccMatVal: the predefined W formula (gated)
+};
+
+// Rows and columns of the matrix (HakenMidi.h's ccRow and ccCol values)
+enum {
+    kHakenRowOscFil1   = 1,
+    kHakenRowDirect1   = 13,
+    kHakenColSL        = 0,
+    kHakenColSR        = 1,
+    kHakenColOscFilIn1 = 12,
+    kHakenColSgF1      = 51,        // SG n's F and T columns are 51 + 2(n-1), +1        // bank n's In, F and B columns are 12 + 3(n-1), +1, +2
+};
+
+// Osc/Filter bank types for the s_Mat_Poke OscFilTyp ids (72..76)
+enum {
+    kHakenOscDsf       = 0,
+    kHakenOscIntDsf    = 1,
+    kHakenOscJenny     = 2,
+    kHakenOscPhaseGen  = 3,
+    kHakenOscNoise     = 4,
+    kHakenFilLowPass   = 5,
+    kHakenFilHighPass  = 6,
+    kHakenFilBandPass  = 7,
+    kHakenFilNotch     = 8,
+    kHakenFilAllPass   = 9,
+    kHakenFilLowShelf  = 10,
+    kHakenFilHighShelf = 11,
+    kHakenFilLowPass1  = 12,
+    kHakenFilHighPass1 = 13,
+};
+
+#define HAKEN_MAT_POKE_OSCFIL_TYPE(bank)    (72 + (bank) - 1)
+#define HAKEN_SG_F_COLUMN(sg)               (kHakenColSgF1 + (2 * ((sg) - 1)))
+#define HAKEN_SG_T_COLUMN(sg)               (HAKEN_SG_F_COLUMN(sg) + 1)
+#define HAKEN_MAT_POKE_SG_TYPE(sg)          (100 + (sg) - 1)
+#define HAKEN_SG_SINGLE_CYCLE    (1)
+#define HAKEN_OSCFIL_IN_COLUMN(bank)        (kHakenColOscFilIn1 + (3 * ((bank) - 1)))
+#define HAKEN_OSCFIL_F_COLUMN(bank)         (HAKEN_OSCFIL_IN_COLUMN(bank) + 1)
+#define HAKEN_OSCFIL_B_COLUMN(bank)         (HAKEN_OSCFIL_IN_COLUMN(bank) + 2)
+
+#define HAKEN_MESSAGE_MAX    (4096)
+
+// A batch of MIDI bytes to send in one go
+typedef struct {
+    uint8_t  bytes[HAKEN_MESSAGE_MAX];
+    uint32_t length;
+} tHakenMessage;
+
+typedef struct {
+    uint8_t id;
+    uint8_t value;
+} tHakenPoke;
+
+void haken_message_clear(tHakenMessage * m);
+void haken_cc(tHakenMessage * m, uint8_t channel, uint8_t cc, uint8_t value);
+void haken_stream_pair(tHakenMessage * m, uint8_t a, uint8_t b);
+void haken_pokes(tHakenMessage * m, uint8_t stream, const tHakenPoke * pokes, uint32_t count);
+void haken_text_stream(tHakenMessage * m, uint8_t stream, const char * text);
+void haken_matrix_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t value);
+void haken_formula(tHakenMessage * m, uint8_t formula, const tHakenPoke * overrides, uint32_t count);
+void haken_formula_poke(tHakenMessage * m, uint8_t formula, uint8_t id, uint8_t value);
+void haken_macro(tHakenMessage * m, uint32_t macro, double value);
+
+// Macros are numbered as HakenMidi.h does: 1..6 are i..vi, 7..90 are m7..m90. idSWMacr counts from 0.
+#define HAKEN_MACRO_SELECT(macro)    ((uint8_t)((macro) - 1))
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // __HAKEN_PROTOCOL_H__
