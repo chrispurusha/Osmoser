@@ -120,10 +120,11 @@ static const char * state_text(void) {
 
 // notes §10: a template send is checked by the next configuration reply, and sent once more if it did not land
 #define CHECK_PAUSE_MS    (4000.0)   // notes §10
-static int  gTemplateChecks;             // replies still to check: 2 after a send, 1 after the retry
-static int  gFormulaChecks;              // notes §12: rounds of formula checking still to do after a template
-static bool gFormulasVerifying;
-static bool gTemplatePending;            // a template was sent and has not yet been seen whole
+static int          gTemplateChecks;     // replies still to check: 2 after a send, 1 after the retry
+static int          gFormulaChecks;      // notes §12: rounds of formula checking still to do after a template
+static bool         gFormulasVerifying;
+static tHakenPreset gLastPreset;
+static bool         gTemplatePending;    // a template was sent and has not yet been seen whole
 
 void osmoser_send_template(void) {
     subtractive_send_template();
@@ -203,7 +204,8 @@ static void follow_edit_buffer(void) {
 
     if (p->serial != gSeenSerial) {
         gSeenSerial = p->serial;
-        gBuffer     = subtractive_matches(p) ? eBufferOurs : eBufferOther;
+        gLastPreset = *p;                 // notes §13: what a block switch is worked out against
+        gBuffer     = (gTemplatePending ? subtractive_matches_intended(p) : subtractive_matches(p)) ? eBufferOurs : eBufferOther;
 
         if (gBuffer == eBufferOther) {
             fprintf(stderr, "Osmoser: not the subtractive layout: %s\n", subtractive_mismatch());
@@ -221,27 +223,33 @@ static void follow_edit_buffer(void) {
                 gTemplateChecks = 0;
             }
         }
+        bool landed = false;
 
         if (gTemplatePending && (gBuffer == eBufferOurs)) {   // notes §12: the cells are in; now the formulas
             gTemplatePending = false;
             gFormulaChecks   = 2;
-            fprintf(stderr, "Osmoser: the template is in; checking its formulas\n");
+            landed           = true;
+            subtractive_send_values();                         // notes §10: the panel's values, not the instrument's back
+            fprintf(stderr, "Osmoser: the template is in; sending its values and checking its formulas\n");
         } else if (gTemplatePending && (gTemplateChecks == 0)) {
             gTemplatePending = false;
         }
         panel_set_available(0, gBuffer == eBufferOurs);
 
         if ((gBuffer == eBufferOurs) && !panel_dragging()) {
-            subtractive_read_back(p);
-
             uint8_t  formulas[HAKEN_FORMULAS];
-            uint32_t count = subtractive_formula_list(formulas);
+            uint32_t count = 0;
 
-            for (uint32_t i = 0; i < count; i++) {
-                haken_midi_request_formula(formulas[i]);
+            if (!landed && !gTemplatePending) {   // notes §10: after our own template the panel already holds the truth
+                subtractive_read_back(p);
+                count          = subtractive_formula_list(formulas);
+
+                for (uint32_t i = 0; i < count; i++) {
+                    haken_midi_request_formula(formulas[i]);
+                }
+
+                gFormulasAsked = true;
             }
-
-            gFormulasAsked = true;
 
             if (gFormulaChecks > 0) {   // notes §12: and every formula of the layout, to compare with what was written
                 count              = subtractive_layout_formulas(formulas);
@@ -477,8 +485,25 @@ void do_graphics_loop(void) {
         follow_edit_buffer();
         subtractive_tick();
 
-        if (subtractive_take_layout_change()) {   // a block switched on or off
-            osmoser_send_template();
+        static bool laterDone = false;   // notes §5: a test aid - switch blocks once our layout is in
+
+        if (!laterDone && (getenv("OSMOSER_BLOCKS_LATER") != NULL) && (gBuffer == eBufferOurs) && !gTemplatePending && (gFormulaChecks == 0)) {
+            laterDone = true;
+            fprintf(stderr, "Osmoser: switching blocks (test)\n");
+            subtractive_set_blocks((uint32_t)strtoul(getenv("OSMOSER_BLOCKS_LATER"), NULL, 0));
+            subtractive_request_layout_change();
+        }
+
+        if (subtractive_take_layout_change()) {   // a block switched on or off - notes §13
+            if (gBuffer == eBufferOurs) {
+                subtractive_change_layout(&gLastPreset);
+                haken_midi_pause(CHECK_PAUSE_MS);
+                haken_midi_request_config();
+                gTemplateChecks  = 4;
+                gTemplatePending = true;
+            } else {
+                osmoser_send_template();
+            }
         }
         keep_in_touch();
 

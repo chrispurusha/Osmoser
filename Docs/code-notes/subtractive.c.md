@@ -60,7 +60,8 @@ left as they were.
 
 The preset's own channel 1 controls (HakenMidi.h ch1 Pre cc26, Post cc18, ReciMix cc24), raw 0..127 until their
 laws are known. Sending the template sends them too, so the previous preset's gains and reverb mix no longer carry
-over. Defaults Pre 63, Post 63 since 2026-12-01: measured with a 4-note chord, both oscillators at 0.8 and full
+over. Defaults Pre 52, Post 127 since 2026-12-01 (owner: about -18 dB on the DAW; measured clean, crest factor 8.4
+dB against 8.1 at 63/63, about 20 dB louder). Before that 63/63: measured with a 4-note chord, both oscillators at 0.8 and full
 pressure, 12 dB louder than 53/52 with the same crest factor (13.3 against 13.6 dB) and harmonic balance; at 127/127
 the master saturation crushed it (crest factor 1.6 dB). The reverb mix moved to FX (§38).
 
@@ -346,3 +347,52 @@ POLY's polyphony is a choice (2, 3, 4, 6, 8, 12), read back to the nearest; the 
 
 MonoFunc 3-5 (LEGATO, RETRIG, RETRIG LIFT) follow the most recent key; 6-8 are the same with the deepest key's Z
 (HakenMidi.h MonoLegatoTZ...). Priority LAST / LOUDEST adds 3.
+
+## 44. Blocks and formula roles
+
+Beyond the core (oscillator 1, the filter, both envelopes, noise, reverb) the template is made of blocks, each with
+an On button: OSC 2, OSC 3, UNISON, LFO, CUTOFF MOD (touch, key tracking, the mod slider), DELAY and FILTER 2 (with
+its routing as a further bit). Formulas are roles, each with a slot of its own (role n is formula n + 1), so the 44
+roles fit the EaganMatrix's 44 formulas exactly and a block switch moves nothing; a role whose blocks are off is
+not written (formula 0 is never sent, and "first + k" uses are guarded - unguarded, the detune formulas once
+landed on formulas 1-3 and broke oscillator 1). The cells come from a table with each cell's blocks (and blocks it
+must not have, for filter 2's routing). Which blocks are on is written to macro m48 as mask + 1; a read-back lays
+out the layout m48 describes and requires every one of its cells and nothing else. The budget check refuses an On
+that would need more than 44 formulas, with an alert - none can now, but blocks to come will.
+
+## 45. Oscillator 3
+
+Osc/Filter bank 2 as DSF, integrated DSF or PWM (OscFilTyp 0, 1, 18), its S column the shape or pulse width, its
+own pitch formula with Octave and Semi (m36), shape (m37) and level (m38, on its routing cell into the filter).
+Vibrato on its F column when the LFO is on. Measured alone: 261.7 Hz an octave under oscillator 1.
+
+## 46. Formula checks
+
+See graphics.c notes §12 and hakenProtocol.c notes §4.
+
+## 47. Filter 2
+
+Osc/Filter bank 3, SERIES (filter 1's row into its input; its row, not filter 1's, to SL, SR and the delay) or
+PARALLEL (the sources into both; both rows out). Its cutoff is filter 1's whole cutoff (envelope, key tracking,
+touch) x 2^offset, offset -3..+3 octaves on m39; it uses filter 1's resonance formula, which is what freed the
+44th slot. Measured: series darker than filter 1 alone, parallel 3 dB louder.
+
+## 48. Values after a template
+
+`value_messages()` is every non-structural control's value and m48; it follows a landed template or switch, and
+every mend.
+
+## 49. Block switches without a matrix clear
+
+`subtractive_change_layout()`: the formulas rewritten in place, only those whose values change, then the mend
+against the last read-back - cells not in the new layout cleared, the structural settings that differ (each alone:
+re-sending an unchanged bank type reallocates the delay memory and deafens the instrument for seconds), missing
+cells paced 300 ms apart, the values, the routing cells last. Every matrix write costs the instrument a moment: a
+cell whose Row message is lost lands its Col and MatVal on the row before (seen: noise into the cutoff column).
+
+## 50. The mod slider
+
+The Osmose's mod slider acts as pedal 2, whose controller is the s_Mat_Poke Pedal2 setting; it was cc13 (macro ii,
+resonance). The template points it at cc43 (m10) and adds m10 into the cutoff multiplier through K's second
+ancillary, L's constant becoming 2: the slider down (-1) leaves the cutoff where the knob puts it, up raises it x3
+(about 1.6 octaves). It works with the CUTOFF MOD block on. The template sets m10 to -1 (slider down).

@@ -26,7 +26,9 @@ the screen.
 ## 5. `OSMOSER_AUTOSEND`
 
 Sends the template once the edit buffer has been read back (so the values written are the instrument's own), or,
-with `force`, as soon as a configuration reply has arrived, whatever it holds. A testing aid.
+with `force`, as soon as a configuration reply has arrived, whatever it holds. A testing aid. Two more:
+`OSMOSER_BLOCKS=<mask>` sets the On buttons before that send, and `OSMOSER_BLOCKS_LATER=<mask>` switches them
+once our layout is in, through the same path a button takes (§13).
 
 ## 6. Releases go to the menus
 
@@ -56,11 +58,29 @@ them (`gFormulasAsked`, cleared when all have come), and never during a drag.
 
 ## 10. `osmoser_send_template()`
 
-Every template send (the Replace question, the Instrument menu, the test auto-send) re-reads the edit buffer
-afterwards and, if the layout did not all land, sends it once more. Even paced, a send has now and then come back
-with cells missing (the four filter-envelope cells, once).
+Every template send (the Replace question, the Instrument menu, the test auto-send) re-reads the edit buffer 4 s
+later (the instrument takes seconds to settle after a big rewrite: an earlier request came back with no cells) and,
+if the layout is not all there, sends what is missing - up to three rounds, each re-read 4 s after it. While a
+template is landing the check is against the panel's layout, not the one the instrument's m48 still describes.
+Once it has landed the panel's values are sent again (they can be lost in a deaf spell too) and nothing is read
+back: after our own template the panel holds the truth. Reading the instrument's values back at that point is what
+once showed Delay Mix 0 on a sound whose delay was audible.
 
 ## 11. `keep_in_touch()`
 
 Runs every loop (at least every quarter second): the keepalive once a second while connected, and a configuration
 request when the instrument has announced a new preset.
+
+## 12. Checking the formulas
+
+When a template or block switch has landed, every formula of the layout is requested and compared with what was
+written (`haken_formula_as_written()`); any that differ are sent again and checked once more. Formula writes are
+lost in deaf spells as cells are, and with roles in fixed slots a lost write leaves another role's old formula
+behind - measured: Osc 1's level formula still holding a detune formula, so its knob did nothing.
+
+## 13. Block switches
+
+An On button sets a flag that the loop takes: if the edit buffer holds our layout,
+`subtractive_change_layout()` against the last configuration reply, then the same checking as a template;
+otherwise a whole template. Measured on the Osmose, default blocks to Osc 3 on and Unison off: about 1.5 s of
+silence, where a whole template cost 20 s and more.

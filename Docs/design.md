@@ -72,7 +72,9 @@ First version, oscillators and filter as the AllAlikes start (code-notes `subtra
 | OSC | OSC 1 | Wave (saw, square, triangle, LeCaine: a WaveBank), PW, Octave (tracks the whole keyboard), Voices 1-5 |
 | | OSC 2 | Wave, PW, Octave, Semi, Voices |
 | | UNISON | Detune (the further voices, up to about 51 cents) |
-| | MIXER | Osc 1, Osc 2, Noise |
+| | OSC 3 | On, Type (DSF, INT DSF, PWM), Shape, Octave, Semi |
+| | MIXER | Osc 1, Osc 2, Osc 3, Noise |
+| FILTER | FILTER 2 | On, Routing (SERIES / PARALLEL), Type, Slope, Cutoff (offset from filter 1, -3..+3 octaves) |
 | FILTER | FILTER | Type (LP, HP, BP, notch, LP/HP shelf, LP/HP 1-pole, ladder, diode ladder), Slope (x1-x4 cascade), Cutoff (20 Hz-10 kHz), Resonance, Env Amt |
 | ENV | AMP ENV | Attack, Decay (10 ms-10 s), Sustain, Release (time to -60 dB; the Osmose's knob iv), Curve |
 | | FILTER ENV | Attack, Decay, Sustain, Release, Amount (to 10 kHz, added to the cutoff), Curve |
@@ -105,10 +107,10 @@ dials, two-option controls as flip buttons, double-click to the default.
 6. HAKEN: the matrix and formula view.
 7. Later: the Expressive E side's preset list.
 
-## 8. Optional blocks and the formula budget (proposal, owner 2026-12-01)
+## 8. Optional blocks and the formula budget (owner, built 2026-12-01)
 
 The EaganMatrix has 44 formulas; the full template uses 40. Rather than ever more fixed features, each block beyond
 the core (oscillators, filter, envelopes) could be switched on or off - delay, unison detune, LFO routes, key and
 touch modulation, velocity - with the template written from the blocks that are on and formulas allocated as they
-are, a warning when a block would not fit. Recognising such a layout would go by a description written into the
-preset (the ConText stream has room) instead of a fixed cell list. Not built.
+are, a warning when a block would not fit. Built: blocks OSC 2, OSC 3, UNISON, LFO, CUTOFF MOD, DELAY, FILTER 2; the
+layout is described in macro m48; a switch changes only what differs (code-notes subtractive.c.md §44-§50).

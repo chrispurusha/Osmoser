@@ -33,3 +33,9 @@ to `todo.md`.
 - ENV Curve LINEAR/GENTLE/STEEP on both envelopes by ear
 - GLOBAL Voices 2-12 (DSP: does the instrument cut polyphony with the ladder or 5 unison voices?), MONO Priority LAST/LOUDEST
 - Pre/Post 63 by ear with big chords and 5 unison voices: no crunch
+- Block On buttons by hand: each switch is short (about 1.5 s of silence), the panel stays lit, the "off" controls read "off"
+- OSC 3 by ear: DSF / INT DSF / PWM, Shape (PWM width), Octave, Semi, level; DSP load with PWM
+- FILTER 2 by ear: SERIES and PARALLEL, types, the Cutoff offset; with two ladders, polyphony
+- Mod slider: cutoff up to about +1.6 octaves with CUTOFF MOD on, nothing to the resonance
+- Delay Mix 0 really silent after a template (values now re-sent from the panel)
+- Pre 52 / Post 127 with big chords and 5 unison voices: no crunch

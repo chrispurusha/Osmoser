@@ -209,3 +209,15 @@ and Form_Poke streams in documented form) and the preset description texts:
 - **Pre/Post 63/63 are clean**: +12 dB over 53/52 with the same crest factor; 127/127 saturates hard.
 - **The Osmose does not give the EaganMatrix key velocity** (Preset Cookbook: MIDI velocity is for external use);
   Z in Derivative mode (key speed) is the nearest, to be calibrated with real key strikes.
+
+## 2026-12-01 - blocks, and what the instrument loses
+
+- **Formula writes are lost in deaf spells too**, and a cell whose Row message is lost lands on the row before. Both
+  are now checked after every template and switch (formulas read back and compared; stray cells cleared).
+- **Every matrix write, even a removal, costs the instrument a moment**; cells in a mend go 300 ms apart.
+- **The instrument takes seconds to settle after a big rewrite**: a configuration request sent after the whole
+  template came back with no cells. Checks wait 4 s.
+- **A whole-template rewrite silenced the Osmose for 20 s and more** (owner); a block switch that changes only
+  what differs, about 1.5 s.
+- **The mod slider is pedal 2** (Preset Cookbook), its controller the Pedal2 setting - cc13 (macro ii) by default.
+- **Pre 52 / Post 127** is about -18 dB on the owner's DAW and clean.

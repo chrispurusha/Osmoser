@@ -18,3 +18,11 @@ Text streams carry two characters per poly pressure message, zero-padded when od
 From HakenMidi.h's SSL_ch1_ch2: i..vi are cc12..17 (0..1, 1.0 = 127 << 7); m7..m30 are cc40..63 and m31..m48
 cc102..119, bipolar about 0x2000. The low 7 bits go first, in cc86 (FracPed). m49..m90 use cc97 instead and are
 not needed yet.
+
+## 4. Formulas as written
+
+`haken_formula()` and `haken_formula_poke()` keep every formula's values as last written, so a read-back can be
+checked against them (graphics.c notes §12) and a lost one re-sent. With `haken_formula_skip_unchanged(true)` a
+formula whose values are unchanged is not sent at all - only while the instrument is known to hold what was
+written (a block switch on our verified layout), never for a fresh template, since another preset may have been
+loaded in between. Formula 0 is a role not in the layout and is never written.

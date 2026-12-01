@@ -143,8 +143,9 @@ void haken_text_stream(tHakenMessage * m, uint8_t stream, const char * text);
 void haken_matrix_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t value);
 void haken_formula(tHakenMessage * m, uint8_t formula, const tHakenPoke * overrides, uint32_t count);
 void haken_formula_poke(tHakenMessage * m, uint8_t formula, uint8_t id, uint8_t value);
-bool haken_formula_as_written(uint8_t formula, const uint8_t reply[128]);   // true too if never written here
+bool haken_formula_as_written(uint8_t formula, const uint8_t reply[128]); // true too if never written here
 void haken_formula_resend(tHakenMessage * m, uint8_t formula);
+void haken_formula_skip_unchanged(bool skip);                             // notes §4: leave out formulas as last written
 void haken_macro(tHakenMessage * m, uint32_t macro, double value);
 
 // Macros are numbered as HakenMidi.h does: 1..6 are i..vi, 7..90 are m7..m90. idSWMacr counts from 0.

@@ -117,10 +117,13 @@ extern const tPanelPage kSubtractivePages[];
 extern const uint32_t   kSubtractivePageCount;
 
 void subtractive_send_template(void);                           // the whole layout, then every control's value
-void subtractive_send_missing(const tHakenPreset * preset);     // after a read-back that did not match
+void subtractive_send_missing(const tHakenPreset * preset);
+void subtractive_change_layout(const tHakenPreset * preset);    // a block switched: only what differs
+void subtractive_send_values(void);                             // every non-structural value, as the panel has it     // after a read-back that did not match
 void subtractive_changed(uint32_t id, double normalized);       // one control, live
 bool subtractive_text(uint32_t id, double normalized, char * out, size_t size);
-bool subtractive_matches(const tHakenPreset * preset);          // the edit buffer holds our layout
+bool subtractive_matches(const tHakenPreset * preset);
+bool subtractive_matches_intended(const tHakenPreset * preset); // the panel's layout, while ours is landing          // the edit buffer holds our layout
 void subtractive_read_back(const tHakenPreset * preset);        // the panel from the configuration reply
 void subtractive_read_back_formulas(const tHakenPreset * preset);
 bool subtractive_formulas_complete(const tHakenPreset * preset);
@@ -129,6 +132,7 @@ void subtractive_tick(void);                                    // sends what wa
 uint32_t subtractive_layout_formulas(uint8_t * out);            // every formula of the layout
 uint32_t subtractive_formula_list(uint8_t * out);               // the formulas to request after a match
 void subtractive_set_blocks(uint32_t mask);                     // a test aid: the On buttons from a mask
+void subtractive_request_layout_change(void);                   // as an On button does
 bool subtractive_take_layout_change(void);                      // a block was switched: send the template again
 const char * subtractive_mismatch(void);                        // why the last subtractive_matches() said no
 

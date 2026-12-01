@@ -41,6 +41,11 @@ static const tHakenPoke kFormulaBase[] = {
 // notes §4: every formula as last written, so a read-back can be checked against it
 static uint8_t          gWritten[FORMULA_SLOTS][128];
 static bool             gWrittenKnown[FORMULA_SLOTS];
+static bool             gSkipUnchanged;  // notes §4: while the instrument is known to hold what was written
+
+void haken_formula_skip_unchanged(bool skip) {
+    gSkipUnchanged = skip;
+}
 
 void haken_message_clear(tHakenMessage * m) {
     m->length = 0;
@@ -92,26 +97,38 @@ void haken_matrix_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t v
 
 // notes §1
 void haken_formula(tHakenMessage * m, uint8_t formula, const tHakenPoke * overrides, uint32_t count) {
-    if (formula == 0) {               // a role not in the layout
+    uint8_t values[FORMULA_BASE_COUNT];
+    bool    same;
+
+    if ((formula == 0) || (formula >= FORMULA_SLOTS)) {   // a role not in the layout
+        return;
+    }
+    same = gSkipUnchanged && gWrittenKnown[formula];
+
+    for (uint32_t i = 0; i < FORMULA_BASE_COUNT; i++) {
+        values[i] = kFormulaBase[i].value;
+
+        for (uint32_t k = 0; k < count; k++) {
+            if (overrides[k].id == kFormulaBase[i].id) {
+                values[i] = overrides[k].value;
+            }
+        }
+
+        same      = same && (values[i] == gWritten[formula][kFormulaBase[i].id]);
+    }
+
+    if (same) {                         // notes §4: nothing would change
         return;
     }
     haken_cc(m, kHakenCh16, kHakenCcFormSel, formula);
     haken_cc(m, kHakenCh16, kHakenCcStream, kHakenStreamForm);
 
     for (uint32_t i = 0; i < FORMULA_BASE_COUNT; i++) {
-        uint8_t value = kFormulaBase[i].value;
-
-        for (uint32_t k = 0; k < count; k++) {
-            if (overrides[k].id == kFormulaBase[i].id) {
-                value = overrides[k].value;
-            }
-        }
-
-        haken_stream_pair(m, kFormulaBase[i].id, value);
-        gWritten[formula % FORMULA_SLOTS][kFormulaBase[i].id] = value;
+        haken_stream_pair(m, kFormulaBase[i].id, values[i]);
+        gWritten[formula][kFormulaBase[i].id] = values[i];
     }
 
-    gWrittenKnown[formula % FORMULA_SLOTS] = true;
+    gWrittenKnown[formula] = true;
 }
 
 bool haken_formula_as_written(uint8_t formula, const uint8_t reply[128]) {
