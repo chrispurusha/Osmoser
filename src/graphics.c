@@ -119,12 +119,18 @@ static const char * state_text(void) {
 }
 
 // notes §10: a template send is checked by the next configuration reply, and sent once more if it did not land
-static int gTemplateChecks;              // replies still to check: 2 after a send, 1 after the retry
+#define CHECK_PAUSE_MS    (4000.0)   // notes §10
+static int  gTemplateChecks;             // replies still to check: 2 after a send, 1 after the retry
+static int  gFormulaChecks;              // notes §12: rounds of formula checking still to do after a template
+static bool gFormulasVerifying;
+static bool gTemplatePending;            // a template was sent and has not yet been seen whole
 
 void osmoser_send_template(void) {
     subtractive_send_template();
+    haken_midi_pause(CHECK_PAUSE_MS);
     haken_midi_request_config();
-    gTemplateChecks = 2;
+    gTemplateChecks  = 4;
+    gTemplatePending = true;
 }
 
 static void on_replace_confirmed(bool confirmed) {
@@ -140,6 +146,54 @@ static void on_unavailable_press(void) {
     }
 }
 
+// notes §12: once every formula of the layout has been read back, re-send any that differ from what was written
+static void check_formulas(const tHakenPreset * p) {
+    uint8_t              formulas[HAKEN_FORMULAS];
+    uint32_t             count = subtractive_layout_formulas(formulas);
+    uint32_t             wrong = 0;
+
+    for (uint32_t i = 0; i < count; i++) {
+        if (!p->formulaRead[formulas[i]]) {
+            return;                       // not all back yet
+        }
+    }
+
+    gFormulasVerifying = false;
+
+    static tHakenMessage m;
+
+    haken_message_clear(&m);
+
+    for (uint32_t i = 0; i < count; i++) {
+        if (!haken_formula_as_written(formulas[i], p->formula[formulas[i]])) {
+            haken_formula_resend(&m, formulas[i]);
+            wrong++;
+
+            if (m.length > (HAKEN_MESSAGE_MAX - 400)) {
+                haken_midi_send(&m);
+                haken_message_clear(&m);
+            }
+        }
+    }
+
+    if (wrong > 0) {
+        fprintf(stderr, "Osmoser: %u formulas did not land; sending them again\n", (unsigned)wrong);
+        haken_midi_send(&m);
+        gFormulaChecks--;
+
+        if (gFormulaChecks > 0) {
+            for (uint32_t i = 0; i < count; i++) {
+                haken_midi_request_formula(formulas[i]);
+            }
+
+            gFormulasVerifying = true;
+        }
+    } else {
+        gFormulaChecks = 0;
+        fprintf(stderr, "Osmoser: all %u formulas as written\n", (unsigned)count);
+    }
+}
+
 // notes §7: a new configuration reply decides the page's state; formula replies fill in the rest
 static void follow_edit_buffer(void) {
     static tHakenPreset preset;
@@ -151,28 +205,53 @@ static void follow_edit_buffer(void) {
         gSeenSerial = p->serial;
         gBuffer     = subtractive_matches(p) ? eBufferOurs : eBufferOther;
 
+        if (gBuffer == eBufferOther) {
+            fprintf(stderr, "Osmoser: not the subtractive layout: %s\n", subtractive_mismatch());
+        }
+
         if (gTemplateChecks > 0) {
             gTemplateChecks--;
 
             if ((gBuffer == eBufferOther) && (gTemplateChecks > 0)) {   // incomplete: once more
-                fprintf(stderr, "Osmoser: the template did not all land; sending it again\n");
-                subtractive_send_template();
-                haken_midi_request_config();
-                gTemplateChecks = 1;
+                fprintf(stderr, "Osmoser: the template did not all land; sending what is missing\n");
+                subtractive_send_missing(p);
+                haken_midi_pause(CHECK_PAUSE_MS); // notes §10: ask once the routing cells have settled
+                haken_midi_request_config();      // up to three rounds: each can meet a deaf spell of its own
             } else {
                 gTemplateChecks = 0;
             }
+        }
+
+        if (gTemplatePending && (gBuffer == eBufferOurs)) {   // notes §12: the cells are in; now the formulas
+            gTemplatePending = false;
+            gFormulaChecks   = 2;
+            fprintf(stderr, "Osmoser: the template is in; checking its formulas\n");
+        } else if (gTemplatePending && (gTemplateChecks == 0)) {
+            gTemplatePending = false;
         }
         panel_set_available(0, gBuffer == eBufferOurs);
 
         if ((gBuffer == eBufferOurs) && !panel_dragging()) {
             subtractive_read_back(p);
 
-            for (uint32_t i = 0; i < kSubtractiveFormulaCount; i++) {
-                haken_midi_request_formula(kSubtractiveFormulas[i]);
+            uint8_t  formulas[HAKEN_FORMULAS];
+            uint32_t count = subtractive_formula_list(formulas);
+
+            for (uint32_t i = 0; i < count; i++) {
+                haken_midi_request_formula(formulas[i]);
             }
 
             gFormulasAsked = true;
+
+            if (gFormulaChecks > 0) {   // notes §12: and every formula of the layout, to compare with what was written
+                count              = subtractive_layout_formulas(formulas);
+
+                for (uint32_t i = 0; i < count; i++) {
+                    haken_midi_request_formula(formulas[i]);
+                }
+
+                gFormulasVerifying = true;
+            }
         }
         synthlib_request_redraw();
     }
@@ -185,6 +264,10 @@ static void follow_edit_buffer(void) {
             subtractive_read_back_formulas(p);
             gFormulasAsked = !subtractive_formulas_complete(p);
             synthlib_request_redraw();
+        }
+
+        if (gFormulasVerifying && (gBuffer == eBufferOurs)) {
+            check_formulas(p);
         }
     }
 }
@@ -220,6 +303,10 @@ static void autosend_if_asked(void) {
 
     if (!done && (mode != NULL) && d.heard && (gSeenSerial > 0) && (force || (gSeenFormulaSerial > 0))) {   // after the read-back
         done = true;
+
+        if (getenv("OSMOSER_BLOCKS") != NULL) {   // notes §5: a test aid, the block mask
+            subtractive_set_blocks((uint32_t)strtoul(getenv("OSMOSER_BLOCKS"), NULL, 0));
+        }
         osmoser_send_template();
     }
 }
@@ -389,6 +476,10 @@ void do_graphics_loop(void) {
         autosend_if_asked();
         follow_edit_buffer();
         subtractive_tick();
+
+        if (subtractive_take_layout_change()) {   // a block switched on or off
+            osmoser_send_template();
+        }
         keep_in_touch();
 
         if (synthlib_consume_redraw()) {

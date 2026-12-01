@@ -59,12 +59,21 @@ enum {
     kHakenMatStart    = 126,        // ccMatOp: matrix data follows
     kHakenMatNoHilite = 119,        // ccMatOp: ends the matrix in a configuration reply
     kHakenMatW        = 45,         // ccMatVal: the predefined W formula (gated)
+    kHakenMatOne      = 50,         // ccMatVal: the constant 1
 };
 
 // Rows and columns of the matrix (HakenMidi.h's ccRow and ccCol values)
 enum {
+    kHakenRowNoise     = 0,
     kHakenRowOscFil1   = 1,
+    kHakenRowBankA     = 6,
+    kHakenRowBankB     = 7,
+    kHakenRowBankC     = 8,
     kHakenRowDirect1   = 13,
+    kHakenRowMultiply  = 16,
+    kHakenColBankA1    = 27,        // a bank's 8 columns; Bank B starts at 35
+    kHakenColBankB1    = 35,
+    kHakenColBankC1    = 43,        // SummedDelay: In, D, T1..T4, Hold
     kHakenColSL        = 0,
     kHakenColSR        = 1,
     kHakenColOscFilIn1 = 12,
@@ -87,9 +96,24 @@ enum {
     kHakenFilHighShelf = 11,
     kHakenFilLowPass1  = 12,
     kHakenFilHighPass1 = 13,
+    kHakenOscPwm       = 18,
+    kHakenFilLadder    = 19,        // OscFilOpt 0 transistor, 1 diode
+};
+
+// s_Mat_Poke ids and values for the multipurpose banks
+enum {
+    kHakenMatPokeBankA      = 91,
+    kHakenMatPokeBankB      = 92,
+    kHakenMatPokeBankParamB = 98,   // WaveBank: the wave
+    kHakenMatPokeBankParamA = 99,
+    kHakenMatPokeBankC      = 93,
+    kHakenMatPokeTimeSel    = 105,  // delay memory: 50 ms x 2^n
+    kHakenBankCSummedDelay  = 1,
+    kHakenBankWaveBank      = 5,
 };
 
 #define HAKEN_MAT_POKE_OSCFIL_TYPE(bank)    (72 + (bank) - 1)
+#define HAKEN_MAT_POKE_OSCFIL_OPT(bank)     (77 + (bank) - 1)
 #define HAKEN_SG_F_COLUMN(sg)               (kHakenColSgF1 + (2 * ((sg) - 1)))
 #define HAKEN_SG_T_COLUMN(sg)               (HAKEN_SG_F_COLUMN(sg) + 1)
 #define HAKEN_MAT_POKE_SG_TYPE(sg)          (100 + (sg) - 1)
@@ -119,6 +143,8 @@ void haken_text_stream(tHakenMessage * m, uint8_t stream, const char * text);
 void haken_matrix_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t value);
 void haken_formula(tHakenMessage * m, uint8_t formula, const tHakenPoke * overrides, uint32_t count);
 void haken_formula_poke(tHakenMessage * m, uint8_t formula, uint8_t id, uint8_t value);
+bool haken_formula_as_written(uint8_t formula, const uint8_t reply[128]);   // true too if never written here
+void haken_formula_resend(tHakenMessage * m, uint8_t formula);
 void haken_macro(tHakenMessage * m, uint32_t macro, double value);
 
 // Macros are numbered as HakenMidi.h does: 1..6 are i..vi, 7..90 are m7..m90. idSWMacr counts from 0.

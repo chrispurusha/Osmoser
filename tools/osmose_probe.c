@@ -509,7 +509,9 @@ static void run_for(double seconds, bool stopOnSilence) {
     double start = now_seconds();
 
     while ((now_seconds() - start) < seconds) {
-        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.1, false);
+        double left = seconds - (now_seconds() - start);
+
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, (left < 0.1) ? left : 0.1, false);   // short waits stay short
 
         if (stopOnSilence && atomic_load(&gReplyStarted) && ((now_seconds() - atomic_load(&gLastReceived)) > SILENCE_ENDS_REPLY_S)) {
             break;

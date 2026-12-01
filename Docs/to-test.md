@@ -5,7 +5,12 @@ to `todo.md`.
 
 - `osmose_probe monitor` while playing and turning the Osmose's knobs: which messages arrive on the haken port
 - Play across the keyboard: both oscillators at concert pitch everywhere; Octave and Semi as marked
-- Each control by ear: OSC types and Shape (S 0.8 on INT DSF should sound like a saw), Octave and Semi, the two mixer levels, every filter type, Cutoff 20 Hz-10 kHz and Resonance
+- WaveBank template (2026-12-01) by ear: each Wave, PW on SQUARE, Voices 1-5 with Detune, Osc 1/2 and Noise levels, every filter Type and Slope, the two ladders, Cutoff 20 Hz-10 kHz and Resonance
+- The template is recognised after one send and one mend (log: "sending what is missing" at most once)
+- No clicks by hand: note-off (fixed 12-01), fast repeated notes, chords past 4 voices (voice stealing at polyphony 4), pressure changes while holding (the gate formula has interpolation 0)
+- The Osmose's own knobs i-vi move Cutoff, Resonance, Env Amt, Detune, Osc 1, Osc 2; does the Osmose show the ConText names; does the panel follow a knob turn
+- Voices down (e.g. 3 to 1) live: the cleared cells go and the layout is still recognised
+- Filter envelope after the macro change (amount on iii, sustain on m19): same sound as before
 - Choose another preset on the Osmose with Osmoser in front: with the keepalive running, does the page grey by itself (MatOp 125 announced), or only when the window comes back to the front?
 - Store the template to a slot under another name, choose it again: recognised, and the panel shows its values
 - Zipper noise when moving Sustain or Amount quickly (the envelope formulas run with interpolation 0)
@@ -17,3 +22,14 @@ to `todo.md`.
 - Key depth at 100%: light touches and stage vibration near-silent; does it feel right, or should the curve or the default change?
 - GLOBAL Volume (cc7) and FILTER Env Amt by hand
 - MONO by hand: LEGATO, RETRIG, RETRIG LIFT with real keys
+- MOD page by hand: vibrato Rate/Depth and Aftertouch with real keys; Y and Key Depth on the cutoff; does the 3x (two octaves) range feel right
+- Glide by hand in MONO LEGATO and POLY: is 0..100% (interpolation 40..100) a useful range, or should the top be lower
+- FX DELAY by hand: Time, Feedback (no runaway at 100%: 0.95 / polyphony per voice), Mix; with POLY and MONO (wDivPoly with polyphony 1)
+- Delay Sync with clock: check the Osmose's Global > MIDI I/O "ext clock source", send clock from the DAW to that port, and watch the delay follow the tempo
+- MOD LFO by hand: Shape SINE/SQUARE, Cutoff and PW amounts (PW only audible on SQUARE), Key Track 0-100% across the keyboard
+- FX REVERB by hand: SHORT/LONG, each dial, Mix; the old preset's reverb settings are read back rather than reset
+- Pressure changes while holding (gate interpolation 4): smoother, and attacks still sharp
+- Release on the Osmose's knob iv: dial and knob agree, times as shown; filter release dial
+- ENV Curve LINEAR/GENTLE/STEEP on both envelopes by ear
+- GLOBAL Voices 2-12 (DSP: does the instrument cut polyphony with the ladder or 5 unison voices?), MONO Priority LAST/LOUDEST
+- Pre/Post 63 by ear with big chords and 5 unison voices: no crunch

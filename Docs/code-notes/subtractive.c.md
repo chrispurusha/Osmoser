@@ -2,30 +2,37 @@
 
 ## 1. The layout
 
+Rebuilt 2026-12-01 on what the factory analogue presets do (findings 2026-12-01).
+
 | Part | EaganMatrix |
 |---|---|
-| OSC 1, OSC 2 | Osc/Filter banks 1 and 2 |
-| FILTER | Osc/Filter bank 3 |
-| Pitch | formulas A and B in row Direct1, columns F1 and F2 |
-| Shape | formulas C and D in Direct1 x B1/B2 (an oscillator's S column), W = 1.00 x m7 / m8 |
-| Mixer | formulas E and F at rows OscFil1/OscFil2 x column In3, W = 1.00 x m9 / m10 |
-| Cutoff | formula G in Direct1 x F3, W = 1.00 x10 x m11 |
-| Resonance | formula H in Direct1 x B3, W = 1.00 x m12 |
-| Output | row OscFil3 x SL and SR, the predefined W (gated: 1 while a key is down) |
+| OSC 1, OSC 2 | WaveBanks in Banks A and B (§24) |
+| FILTER | Osc/Filter bank 1 (§26) |
+| Pitch | formulas A and B in row Direct1, each bank's F1 column (and F2..F5 for further voices) |
+| PW | formulas C and D in Direct1 x each bank's D column, W = 1.00 x m7 / m8 |
+| Mixer | formulas E and F in Direct1 x each bank's A column, W = 1.00 x macro v / vi; banks A and B into the filter's In at 1; row Noise into In through formula E' (m9) |
+| Cutoff | formula G in Direct1 x F1 (§2) |
+| Resonance | formula H in Direct1 x B1 (§3) |
+| Output | row OscFil1 x SL and SR, formula N (the amplifier, §9) |
 
-Continuous controls are macros, so a dial sends two channel 1 messages and the formulas never change. Types are
-s_Mat_Poke OscFilTyp pokes. Octave and Semi rewrite the pitch formula's X zero point.
+Continuous controls are macros, so a dial sends two channel 1 messages and the formulas never change. The main
+controls are on macros i-vi, the Osmose's own knobs (§25). Waves are s_Mat_Poke BankParam pokes, filter types
+OscFilTyp and OscFilOpt pokes. Octave and Semi move the pitch formulas' ratio macros.
+
+The amplifier stays a formula on the output cell rather than Z squared there with the envelope on the Multiply
+row, as factory presets do it: the two are the same product, and this one was measured (§16-§20).
 
 ## 2. Cutoff
 
-Exponential on the dial, 20 Hz to 10 kHz; the macro carries the frequency over 10 kHz, so the formula's W x10
-gives kHz (the F column is in kHz, User's Guide 6.2.2). 10 kHz is the most W x10 x a macro of at most 1 can reach;
-x100 would allow more at a tenth of the resolution.
+Exponential on the dial, 20 Hz to 10 kHz. The F column is in kHz (User's Guide 6.2.2). Macro i carries the cube
+root of cutoff / 10 kHz, and the formulas cube it back: F' is i x i, G is 10 x i x F' plus the filter envelope S.
+So the Osmose's knob turns like an audio taper (halfway is 1.25 kHz) and the panel's dial stays exponential.
 
 ## 3. Resonance
 
-The filter's B column is bandwidth: 1 is no resonance, smaller is narrower and more resonant (User's Guide 6.2.2).
-Resonance 0..100% maps to B 1.00..0.01.
+The filter's B column is bandwidth: 1 is no resonance, smaller is narrower and more resonant (User's Guide 6.2.2);
+the ladders take 0..1 the same way round. Formula H is 1 - 0.99 x ii (NegW, height 1, then + 1), so macro ii is
+the resonance itself and turning the knob up narrows the band. Resonance 100% is bandwidth 0.01.
 
 ## 4. `pitch_formula()`
 
@@ -35,15 +42,17 @@ point - below it the value holds (Below slider +1.00 mirrors instead, -1.00 hold
 back - x 0.25 exactly, then x a macro holding 2^(transpose/12) / 4. Octave and Semi move that macro (m21, m22): -2
 to +2 octaves fit a macro's 0..1, and octaves are exact. Measured: C2 65.4 Hz, C3 130.8, C4 261.6, C6 1046.5.
 
-## 5. `macro_formula()`
+## 5. `macro_formula()` and `scaled_formula()`
 
 W is constant 1.00 (SgW 0, HeightW 100) times a multiplier, scaled by a macro (ScaleW 1, SWMacr). The X sliders
-are zeroed so X adds nothing.
+are zeroed so X adds nothing. `scaled_formula()` adds a height (with NegW, §17) and the two ancillary operations,
+for cutoff, resonance and detune; both leave interpolation at its default, which smooths a knob's steps.
 
 ## 6. `subtractive_send_template()`
 
-Clears the matrix (ccMatOp 125), writes the eight formulas, the ten cells, every control's current value, and the
-name "Osmoser Subtractive", which is how the header tells the template is loaded. The edit buffer only: nothing is
+Clears the matrix (ccMatOp 125), writes the formulas, the cells, every control's current value, the knobs' names
+(ConText, §25) and the name "Osmoser Subtractive". Pauses follow the clear, the bank types and each cell into the
+filter's input (§27). The edit buffer only: nothing is
 stored. Other parts of the previous preset (recirculator and convolution settings, master gains, banks A-C) are
 left as they were.
 
@@ -51,7 +60,9 @@ left as they were.
 
 The preset's own channel 1 controls (HakenMidi.h ch1 Pre cc26, Post cc18, ReciMix cc24), raw 0..127 until their
 laws are known. Sending the template sends them too, so the previous preset's gains and reverb mix no longer carry
-over. Defaults Pre 53, Post 52 (a factory subtractive preset's) and Reverb 0.
+over. Defaults Pre 63, Post 63 since 2026-12-01: measured with a 4-note chord, both oscillators at 0.8 and full
+pressure, 12 dB louder than 53/52 with the same crest factor (13.3 against 13.6 dB) and harmonic balance; at 127/127
+the master saturation crushed it (crest factor 1.6 dB). The reverb mix moved to FX (§38).
 
 ## 8. Envelope times
 
@@ -66,7 +77,7 @@ be rough.
 |---|---|---|---|---|
 | T amp gate | gated; persistence = amp release | - | - | used by M |
 | B' filter gate | gated; persistence = filter release | - | - | used by R |
-| K trigger | gated | - | - | SG1 and SG3 T: they retrigger on each key, and are never stopped |
+| (W) | the predefined gated W, no formula since §39 | - | - | SG1 and SG3 T: they retrigger on each key, and are never stopped |
 | I, J | 1.00 x100 x m13, m14 | - | - | SG1, SG2 F (attack, decay rate) |
 | V | SG1, pulse at end | - | - | used by L |
 | L | SG1 ramp up x 0.50 | - 0.5 | + V | SG2 T: negative while an attack runs, a pulse at its end, 0 after |
@@ -80,7 +91,9 @@ N = (1 - D x (1 - S)) x A x T, with D the decay SG ramping 0 to 1 and T the gate
 
 ## 10. Filter envelope macros
 
-m19 = (1 - sustain) x amount, m20 = amount. Moving Sustain or Amount sends both.
+The amount is macro iii, an ancillary multiplier on R (the attack times the gate); m19 is 1 - sustain. So S =
+(1 - D x m19) x R, the same shape as the amplifier, and each control moves one macro. (Before 2026-12-01 m19 was
+(1 - sustain) x amount and m20 the amount.)
 
 ## 11. Release
 
@@ -90,15 +103,16 @@ at 95. The dial shows the time to -60 dB, ln tau interpolated between those poin
 
 ## 12. Recognising the layout
 
-`kCells` lists every matrix cell the template writes; the template is written from it and `subtractive_matches()`
-compares against it: those cells exactly, no others, and the three banks of types the panel offers. The name is
-not consulted.
+`kCells` lists every matrix cell the template always writes; the template is written from it and
+`subtractive_matches()` compares against it: those cells exactly, plus each bank's further voices (a pitch and a
+detune cell per voice, in order, §24), nothing else; banks A and B WaveBanks with a wave the panel offers; a filter
+type and option the panel offers. The name is not consulted.
 
 ## 13. Reading back
 
-Each control from the values the instrument holds, through the inverse of its law: types from s_Mat_Poke, shapes,
-levels, cutoff, resonance, envelope times and the transposes from macros, the filter envelope's sustain and amount
-from its two macros (amount = m19 + m20, sustain = m20 / amount), the releases from formulas N and S's persistence,
+Each control from the values the instrument holds, through the inverse of its law: waves, filter type and slope
+from s_Mat_Poke, voices from the matrix, PW, levels, detune, cutoff, resonance, envelope times, the filter
+envelope's amount and sustain and the transposes from macros, the releases from formulas N and S's persistence,
 and Pre, Post and Reverb from channel 1.
 
 ## 14. Interpolation 0 on the envelope formulas
@@ -158,3 +172,177 @@ POLY / MONO and the mono function are s_Mat_Poke idPoly (39) and idMonoFunc (46)
 LEGATO (MonoLegatoT, 3), RETRIG (4) or RETRIG LIFT (5, also on returning to a held key) - the "T" functions follow
 the most recent key. POLY restores the polyphony the sound had (read back), or 4. Measured: with LEGATO a second key
 took over without restarting the envelope; with RETRIG it ran attack and decay again.
+
+## 24. WaveBank oscillators, voices and detune
+
+The factory analogue presets' usual oscillator (findings 2026-12-01). A WaveBank's eight columns are A (amplitude;
+0 generates nothing), F1..F5 (one wave each, in kHz; an empty column is one wave fewer), D (duty: 0 normal, a 50%
+square for Square, a pulse above) and oD or W (User's Guide 6.8). BankA/BankB 5 selects it; BankParam picks Saw 0,
+Square 1, Triangle 2 or LeCaine 3, and defaults to Square, so the template always writes it.
+
+Voices 2..5 each add the bank's pitch formula on Direct1 and a detune formula on the Multiply row in the next F
+column. The Multiply row scales the column: voice k plays at pitch x (1 + d_k x iv), d = +3%, -3%, +1.2%, -1.2%
+(formulas G'..J', height x 0.1 x macro iv, + 1). Detune 100% puts the outer voices about 51 cents out. Fewer voices
+write 0 into the cells they leave; the template writes only the cells it needs, the matrix being clear.
+The waves add, so more voices is louder.
+
+## 25. Macros i-vi and the knobs' names
+
+Factory presets put their main controls on i-vi, which the Osmose's own knobs play, and name them in the ConText
+stream as name_tag pairs (g1 and g2 name v and vi), with a category line and an author line. The template's: i
+Cutoff, ii Resonance, iii Env Amt, iv Detune, v Osc 1, vi Osc 2. Each is a control whose macro law reads sensibly
+on a knob: cutoff cubed (§2), resonance through 1 - 0.99 x ii (§3). Envelope times (a rate, 1/time) and release
+(persistence, not a macro) would not; the Overlay Guide's way to put a release on a macro is Blend into a secondary
+persistence.
+
+## 26. Filter type and slope
+
+OscFilOpt is the cascade (0..3: x1..x4) for the plain filters, 12/24/36/48 dB for the 2-pole ones and 6/12/18/24
+for LP and HP 1-pole; for the ladder (OscFilTyp 19) it is the variant, 0 transistor, 1 diode, and the slope does not
+apply (HakenMidi.h; User's Guide 6.2.2, 11.2). So LADDER and DIODE LADDER are types of their own and Slope shows
+24 dB for them.
+
+## 27. Pauses after rewiring
+
+Measured 2026-12-01: in a template sent at 1.1 ms a message, everything after the cells routing banks A and B and
+the noise into the filter was lost - the remaining cells and the first control pokes - while the controls further
+on, the ConText and the name arrived; twice running, the same cells. Sent alone, a lost cell landed. The instrument
+seems to rebuild its voice when a source is wired in, and a few milliseconds later goes deaf for somewhere between
+300 and 600 ms. Those three cells go last and back to back, then 800 ms with nothing sent; the same pause follows
+the matrix clear and the bank types. Even so the third routing cell is often lost (the spell starts sooner some
+times than others, and it can run past 800 ms: once nothing after the pause arrived), which
+`subtractive_send_missing()` mends (§28). So since 2026-12-01 every value, the ConText and the name go before the
+routing cells, which are the very last thing sent. Three whole templates sent back to back left the
+haken port silent until the Osmose was restarted (owner, 2026-12-01): send one, check it, then mend.
+
+The bank types (with Bank C the summed delay and its memory size, §33) reallocate the delay memory and are followed
+by 2 s; the mend sends them only if the read-back shows them wrong, since re-sending them deafened the instrument
+just as the missing cells arrived.
+
+## 28. `subtractive_send_missing()`
+
+After a template, the configuration reply is checked; if it does not match, only what it shows missing is sent:
+the bank types and filter type, each absent cell and the voice cells, every control's value again, and last each
+absent routing cell on its own with a pause after it.
+Sending the whole template again could not work: it clears the matrix and meets the same deaf spell.
+
+## 29. The attack trigger is the plain gate
+
+K was gate - 0.5, so the attack SGs were stopped at key-up (notes §22's reason: to rest at 0 for the next note).
+Measured 2026-12-01: that restarted the decay at key-up - the level stepped up by 1/sustain (+2.9 dB at sustain
+0.70) as the release began, a click on every note-off. The decay SG's trigger C' also subtracted the half-gate U,
+which drops to 0 at key-up. Now K is the plain gate (0 at key-up neither stops nor starts an SG) and C' subtracts a
+constant 0.5 (SG1 x 0.5 - 0.5 + pulse at end): negative through the attack, a pulse when it ends, 0 after - through
+the release too. Measured: the release falls smoothly from the sustain level, and a repeated note's attack still
+ramps up from the release tail. U is no longer written.
+
+## 30. Aftertouch (Y) and key depth (Z) on the cutoff
+
+The factory analogue presets' commonest touch roles (findings 2026-12-01). Formula M' on the cutoff column's
+Multiply row is 1 + K' + L': K' = 3 x m26 x Y (Y linear over its whole range), L' = 3 x m27 x Z squared. The
+Multiply row scales the whole column (User's Guide 9.2: column value = sum of rows x the Multiply formula), so each
+can raise the cutoff up to x4, two octaves, the filter envelope with it. Measured: at cutoff 0.3 the brightness rose
+from 524 Hz to 810 Hz with Z (full pressure, amount 0 then 1) and to 813 Hz with Y (cc74 127).
+
+## 31. Vibrato (the LFO)
+
+SG5, continuous cycle, sine shape (-1..1), its F column N' = 10 Hz x m23 (0.1-10 Hz, exponential on the dial), its
+T the predefined W, so it restarts with each note. O' = SG5 sine x 0.06 x m24; P' = the same x Y x m25; Q' = 1 + O'
++ P' on the Multiply row of each WaveBank's F1, and the detune formulas end x Q' so further voices follow. Full
+depth is about a semitone. Measured at full depth, 5 Hz: -117..+87 cents at about 4.7 Hz.
+
+## 32. Glide
+
+The pitch formulas' interpolation, 40 (the instrument's default) at 0% to 100 at 100%. A held poke like the
+releases (§15). Measured at 100, mono legato C to G: the pitch approached the new note with a time constant of
+about 1 s. Being a smoothing of the formula, a voice also glides into its first note from wherever it last was.
+
+## 33. Delay
+
+Bank C as SummedDelay (BankC 1), memory 50 ms x 2^5 = 1.6 s (TimeSel 5), wired as the factory delays are
+(Explorations' Dune, ChainSaw2, Portabella): the filter row after the amplifier (formula N) into C1, the input; the
+Bank C row back into C1 (feedback, S'); Direct1 into C2, the delay time as a fraction of the memory (R'); the Bank C
+row, the delay's output, to SL and SR (mix, T'). The two cells into C1 count as routing cells (§27).
+
+Time is exponential on the dial, 10 ms-1.6 s, macro m28 = time / 1.6 s. Sync sets m28 to the note's length at 120
+BPM (a quarter is 0.5 s) and makes R' divide by the MIDI clock ancillary value (aDivide by aTimeCk), which is 1.0 at
+120 quarter notes a minute (User's Guide 9.2) - so the instrument follows the tempo itself. Measured: with no clock
+arriving the clock value is 1.0, so Sync plays at 120 BPM rather than dividing by zero. Whether clock reaches the
+formula depends on the Osmose's global MIDI I/O "ext clock source" (usb play / usb haken / din, Osmose Preset
+Cookbook "Midi Clock"); clock sent on each of its five ports moved nothing on the owner's instrument (2026-12-01).
+Read back, Sync is on when R' divides and m28 matches a note value.
+
+## 34. The delay's feedback and mix are divided by the polyphony
+
+Every voice runs every matrix cell, idle voices too, and the summed delay adds all their inputs; so feedback and
+output both came out x polyphony (measured: at polyphony 4, mix 0.6 gave an echo 8 dB over the dry note and feedback
+0.475 grew x1.8 per repeat, a runaway). S' and T' are W x 1/polyphony (ScaleW wDivPoly) times their macro as an
+ancillary. Measured since: repeats 250 ms apart falling 6.3 dB each at feedback 0.475 (-6.5 expected), the tail
+going on after the note.
+
+## 35. Key tracking
+
+The base cutoff is multiplied by (key / middle C) ^ amount, through F' (i squared), whose second ancillary was
+free: F' = i x i x Q. L is the pitch formula with no transpose (x 0.25 twice, the key's frequency in kHz); Q = 3.8
+x L, raised to the power m33 (aPow), so 0% is x1 and 100% tracks the key one to one. The filter envelope is added
+after it, untracked. Measured at 100%: two octaves apart the cutoff went x4.00, and C4 read 2.10 kHz with the dial at
+2.1 kHz.
+
+## 36. The LFO on the cutoff and the pulse width
+
+SG5 also drives U = SG5 x 0.75 x m31, added in K' (aftertouch's term, whose ancillary was free), so the cutoff's
+Multiply row runs 1 +- 0.75 at full; and U' = SG5 x 0.45 x m32, added to both PW formulas (a negative duty reads as
+its positive, User's Guide 6.8). The shape is each reading formula's ShapeW, so Shape pokes O', P', U and U'; SINE
+and SQUARE are offered, both -1..1 (the others are 0..1 and would shift the pitch). Measured: the cutoff multiplier
+swung 0.85-2.35 about 1.6 at 2.5 Hz.
+
+## 37. A little interpolation on the amp gate
+
+Factory formulas mostly run interpolation 1-6, not 0. The amp gate T, which carries the key's depth, now has 4, to
+smooth steps in Z; the attack and decay formulas stay at 0 (§14).
+
+## 38. Reverb
+
+The recirculator, SHORT (R_shortRev 0) or LONG (R_longRev 6) reverb, idNoRecirc 0. Its six dials are channel 1
+cc20-23 and cc95-96 - R1 diffuse, R2 damping, R3 darkness, R4 decay, R5 pre-delay, R6 HPF (User's Guide 8.3.1) - and
+the mix cc24, all raw 0..127 as the instrument holds them and read back from the configuration reply. The echo types
+are left out: Bank C is the delay. Measured: a tail from -65 to -84 dB over 2 s at mix 80.
+
+## 39. Formulas merged to make room (2026-12-01)
+
+The EaganMatrix has 44 formulas and the template had used 43. Three merges change nothing audible:
+
+- The attack SGs' trigger K was the plain gate (§29), which the matrix offers as its predefined W (MatVal 45); the
+  SG1 and SG3 T cells hold W now.
+- Vibrato: Q' is the sine x depth itself, + P' (aftertouch vibrato) as its first ancillary and + 1 as its second;
+  O' is gone. The LFO shape is read back from Q'.
+- Cutoff multiplier: L' (key depth) is 3 x m27 x Z squared + K' + 1 and sits in the cutoff column's Multiply row; M'
+  is gone.
+
+Measured after: vibrato multiplier 0.944-1.058 at full depth, cutoff multiplier 1.6 at full Z and Key Depth 20%,
+release falling smoothly from the sustain level. Free formulas now: K (11), M' (35), O' (37), V' (44).
+
+## 40. Releases on macros (Blend)
+
+A formula's Blend (psMacro) moves it from its primary values to its secondary ones by a macro. Measured on the amp
+release (M), 2026-12-01: it blends the *settings*, not the two outputs - at blend 0.5 between persistence 10 and 85
+the release was one clean exponential (about 25 dB/s, persistence ~47). So M and R carry persistence 0 primary,
+95 secondary (100 never let a note go: a read-back of 1.0 left notes hanging), and macro iv (amp, the Osmose's fourth
+knob) or m35 (filter) is the release: persistence = 95 x macro, the old dial law (§11). No formula is spent, and a
+drag no longer selects formulas (§15). Measured at 0.3: 84 dB/s, 0.71 s to -60 dB. Detune moved from iv to m34.
+
+## 41. Envelope curves
+
+The attack and decay are readings of SG ramps, and each reading has its own shape: LINEAR (ramp up), GENTLE and
+STEEP (the S shapes that end high, HakenMidi.h ENDHI). Curve pokes ShapeW on M and N (amp) or R and S (filter);
+the SGs' timing and the decay trigger, which read the plain ramp, are unchanged. Read back from M and R.
+
+## 42. Voices (polyphony)
+
+POLY's polyphony is a choice (2, 3, 4, 6, 8, 12), read back to the nearest; the instrument's expansion flag
+(OkExpPoly) is kept as read. MONO is polyphony 1 with expansion off.
+
+## 43. Mono priority
+
+MonoFunc 3-5 (LEGATO, RETRIG, RETRIG LIFT) follow the most recent key; 6-8 are the same with the deepest key's Z
+(HakenMidi.h MonoLegatoTZ...). Priority LAST / LOUDEST adds 3.

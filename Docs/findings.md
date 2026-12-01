@@ -123,3 +123,89 @@ Tried on the Osmose:
 - **Osmose keys**: "finger down" comes at the first touch; Z is depth to the aftertouch point; Y is the aftertouch
   below it (User's Guide 9.1). The amp now follows Z squared: 0 / 0.24 / 0.99 for channel pressure 0 / 64 / 127.
 - **Mono**: idPoly 1 with idMonoFunc 3 (legato) kept the envelope through a second key; 4 (retrigger) restarted it.
+
+## 2026-12-01 - what existing analogue presets configure
+
+From the Haken Editor folder's preset archives (the 87 written by firmware 8.15 or later carry the matrix, Mat_Poke
+and Form_Poke streams in documented form) and the preset description texts:
+
+- **Oscillators**: the usual one is a WaveBank (Bank A or B type 5), not an Osc/Filter bank. Each of its columns is
+  one voice with X on it, so unison and detune come built in (a second row, Direct2, adds a per-voice offset);
+  BankParam picks saw, square, triangle or LeCaine. Kram's SimpleSynth: square in Bank A and saw in Bank B, both into
+  one low-pass Osc/Filter bank.
+- **PWM and ladder**: PWM is OscFilTyp 18 (OscFilOpt 0 linear, 1 exponential), its width on the B column; the ladder
+  is 19 (0 transistor, 1 diode), fed from the oscillator's row through its input column at 1. Cascades are
+  OscFilOpt 1-3 on the plain filters.
+- **The VCA is the finger**: the oscillator or filter row goes to SL/SR at Z squared, and the Multiply row times
+  SL/SR carries the envelope or release. Every preset uses Z in its formulas as well; the descriptions most often
+  give Z as "volume and filter opening", Y as resonance, pulse width or brightness, X as pitch.
+- **Summing rows**: Direct1 sets a column, Direct2 and Negative Direct add modulation to it (cutoff, pitch), and the
+  Multiply row scales it (vibrato is Multiply x an oscillator's F).
+- **Effects**: chorus and delay come from Bank C (SDelay or VDelay), the taps reaching SL/SR through the Audio rows
+  switched to taps (RowTyp1); the recirculator is the reverb.
+- **Macros i-vi carry the main controls, with names in ConText** ("i=cutoff_cutoff ii=resonance_filterReso ...",
+  g1/g2 naming v and vi). The commonest roles over the analogue factory presets: cutoff, envelope amount, release,
+  resonance, modulation, envelope time, timbre, vibrato, chorus, decay, delay time, drive, attack, detune, sub.
+  Pedal 1 sustain, pedal 2 sostenuto.
+
+## 2026-12-01 - the WaveBank template on the instrument
+
+- **The instrument misses messages right after a source is wired in.** Sending the new template at 1.1 ms a message,
+  everything after the cells routing Banks A/B and the noise row into the filter's input was lost - the rest of the
+  matrix and the first control pokes - twice running; the ConText and name at the end arrived. A lost cell sent alone
+  landed. With pauses after the matrix clear, the bank types and each routing cell the template landed whole once; at
+  150 ms the last routing cell was once lost.
+- **Three templates back to back left the haken port silent** (no heartbeat) until the owner restarted the Osmose.
+- **BankParam defaults to square** (HakenMidi.h defBankParam), so a template must write the wave even for saw.
+- The macros i-vi read back as sent (cc12-17 with the low bits in cc86 first).
+- **The deaf spell starts a few ms after a routing cell and lasts 300-600 ms**: the noise cell sent 3 ms after Bank
+  B's landed once and was lost other times, at 150, 300 and 800 ms pauses alike when it came third. Sent on its own
+  afterwards it always landed - hence mending from the read-back instead of re-sending the template.
+- **The "clicks" were a step up at every key-up**: +2.2 to +2.9 dB (1/sustain) as the release began, because the
+  attack trigger (gate - 0.5) stopped SG1 at key-up and that restarted the decay. With the plain gate as the trigger
+  the release is smooth and repeated notes still start from the bottom (captures wavebank/steady2, kgate, repeat).
+  The held sustain itself was clean (no residual above -30 dB against the previous period).
+- **Channel pressure sent over the haken port is heavily smoothed** (a 0-127 ramp in 30 ms steps rose over ~1 s),
+  so pressure steps from the keys cannot be imitated that way.
+
+## 2026-12-01 - vibrato, touch, glide; tempo
+
+- **The deaf spell after a routing cell can pass 800 ms**: one template lost everything sent after the pause (all
+  the control values). Values now go before the routing cells.
+- **The Multiply row works on WaveBank F columns and on a filter's F column**: vibrato and Y/Z cutoff measured (code-
+  notes subtractive.c.md §30, §31).
+- **Y can be sent over the haken port as cc74 on the note's channel** (B1 4A vv after 91 ...).
+- **Interpolation 100 on a pitch formula is about a 1 s time constant**; 40 is the default.
+- **Tempo**: an ancillary value can be the incoming MIDI clock, 1.0 at 120 quarter notes a minute (User's Guide
+  9.2, HakenMidi.h aTimeCk 126), and the ancillary operations include divide (aDivide 3). So a delay time of
+  k / clock follows the tempo inside the instrument. Not tried yet.
+
+## 2026-12-01 - the delay
+
+- **Every voice runs the delay cells, and the summed delay adds them**: feedback and output came out x polyphony and
+  the first test ran away (+5 dB a repeat) until the feedback macro was zeroed. Fixed with ScaleW wDivPoly.
+- **Re-sending Bank C's type and TimeSel deafens the instrument for over a second** (the delay memory, shared with
+  the WaveBanks, is reallocated): cells sent after it were lost even on the mend. Now 2 s after, and not re-sent.
+- **With no MIDI clock the clock ancillary value reads 1.0** (formFloat on the time cell: macro / 1).
+- **Clock did not reach the formula** sent on any of the five ports (play, sound engine, din interface, daw control,
+  haken), 100 BPM for up to 9 s. The Osmose's global MIDI I/O "ext clock source" decides which input it listens to
+  (Preset Cookbook); not yet checked on the instrument.
+- The probe's short waits were rounded up to 100 ms (its run loop slice); fixed so a seq of 25 ms waits is a clock.
+
+## 2026-12-01 - key tracking, LFO, reverb
+
+- **A pitch formula without the transpose macro is 4x the key** (the macro carried a /4): key tracking read 8.4 kHz
+  for a 2.1 kHz cutoff until the formula's second ancillary became x0.25.
+- **aPow works with a macro as the exponent** (key tracking x4.00 over two octaves at m33 = 1).
+- **Macros m31-m48 are cc102-119**: m31 is cc102 (a test sent to cc103 moved m32 instead).
+- Formulas: 43 of 44 used (V' free).
+- **Formulas freed**: K (the plain gate is the matrix's own W), O' and M' (folded into Q' and L'); four free now.
+
+## 2026-12-01 - releases, gains, mono
+
+- **Blend moves a formula's settings, not its output**: persistence blended 10 -> 85 at 0.5 gave a single exponential
+  (persistence ~47). A release on a macro costs no formula.
+- **Persistence 100 never releases**: notes hung until the macro was lowered. The release top is 95.
+- **Pre/Post 63/63 are clean**: +12 dB over 53/52 with the same crest factor; 127/127 saturates hard.
+- **The Osmose does not give the EaganMatrix key velocity** (Preset Cookbook: MIDI velocity is for external use);
+  Z in Derivative mode (key speed) is the nearest, to be calibrated with real key strikes.

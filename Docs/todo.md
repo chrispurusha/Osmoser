@@ -7,19 +7,25 @@ built-but-unchecked work in `to-test.md`.
 
 - Subtractive: Z (pressure) and velocity on the amp envelope; key tracking on the cutoff; a negative filter envelope amount
 - Subtractive: envelope curves (SG gentle/steep shapes) and attacks under 10 ms (W x1000 or a second multiplier)
-- Subtractive: filter cascade (12/24/36/48 dB) and the two ladder filters - find which OscFilOpt/FilExtrm values select them
-- Subtractive: the phase generator (7 SAWS) needs its OscFilOpt "Sum of 7" option set, or it is nearly a sine
-- Subtractive: PWM oscillators (10.36) - find their OscFilTyp or OscFilOpt values
-- Subtractive: OSC fine tune (X Trim, .05 cent steps) and a noise source in the mixer
+- Subtractive: the phase generator (7 SAWS) sounded nearly a sine, yet HakenMidi.h says OscFilOpt 0 IS sum of seven - find out why
+- Subtractive: PWM oscillator as a third wave choice (OscFilTyp 18, in a free Osc/Filter bank, OscFilOpt 0 linear / 1 exponential; width on the B column), per HakenMidi.h
+- Subtractive: Y to resonance or pulse width as further MOD choices
+- Subtractive: the LFO (SG5) to the cutoff and PW as well as pitch; its shape as a choice
+- Subtractive: stereo delay (taps T1/T2 on the Audio rows, RowTyp1 1) and a chorus (VDelay is per voice); the recirculator as reverb with a type choice
+- Subtractive: if MIDI clock cannot reach the formulas, Osmoser follows clock itself and writes the delay time (works only while it runs)
+- Subtractive: read a few analogue factory presets back from the instrument (play the archive into the edit buffer, Task 16 + every FormSel) to get their types and formulas in documented form
+- Subtractive: OSC fine tune (X Trim, .05 cent steps)
 - Subtractive: decide what to do with the previous preset's recirculator, convolution and master settings when sending the template (clear, or a GLOBAL/EFFECTS page)
+- Subtractive: release on a knob via Blend into a secondary persistence (Overlay Guide's filter-cutoff example)
+- Subtractive: scale WaveBank level by voice count, so Voices does not change loudness
 - Save and load the panel as a file
 - Instrument menu: show "no port" and "Haken Editor holds the port" clearly; reconnect after sleep and replug
 - App icon (still SynthEdit's) and About box
 - Recognise layouts written by older Osmoser versions, or say why a near-match is refused
 - If the keepalive does not make the instrument announce preset changes, poll the configuration (or the name) every few seconds
 
-- Subtractive: glide (portamento) for MONO leads
-- Subtractive: key depth or aftertouch (Y) to the filter, and a velocity-like option (Z initial)
+- Subtractive: glide's law (interpolation to time) measured at a few values; a glide that does not slide into a fresh voice's first note
+- Subtractive: a velocity-like option (Z initial) on level and cutoff
 
 ## Later
 

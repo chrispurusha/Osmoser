@@ -44,3 +44,8 @@ the loop turns into a configuration request, so the page follows a preset chosen
 The Haken Editor sends ch16 cc116 (ccEditor, "Editor is out there") every second with the value alternating 42
 and 85 ("any data value ok"); stopping it makes the instrument lose the editor and restarting it forces a resync.
 Osmoser does the same.
+
+## 9. `haken_midi_pause()`
+
+Moves the next send's timestamp on, so whatever is sent next waits that long after the last message scheduled.
+For the instrument's deaf spells after a rewiring (subtractive.c notes §27).

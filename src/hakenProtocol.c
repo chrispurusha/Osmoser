@@ -36,6 +36,11 @@ static const tHakenPoke kFormulaBase[] = {
 };
 
 #define FORMULA_BASE_COUNT    (sizeof(kFormulaBase) / sizeof(kFormulaBase[0]))
+#define FORMULA_SLOTS         (64)
+
+// notes §4: every formula as last written, so a read-back can be checked against it
+static uint8_t          gWritten[FORMULA_SLOTS][128];
+static bool             gWrittenKnown[FORMULA_SLOTS];
 
 void haken_message_clear(tHakenMessage * m) {
     m->length = 0;
@@ -87,6 +92,9 @@ void haken_matrix_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t v
 
 // notes §1
 void haken_formula(tHakenMessage * m, uint8_t formula, const tHakenPoke * overrides, uint32_t count) {
+    if (formula == 0) {               // a role not in the layout
+        return;
+    }
     haken_cc(m, kHakenCh16, kHakenCcFormSel, formula);
     haken_cc(m, kHakenCh16, kHakenCcStream, kHakenStreamForm);
 
@@ -100,14 +108,50 @@ void haken_formula(tHakenMessage * m, uint8_t formula, const tHakenPoke * overri
         }
 
         haken_stream_pair(m, kFormulaBase[i].id, value);
+        gWritten[formula % FORMULA_SLOTS][kFormulaBase[i].id] = value;
+    }
+
+    gWrittenKnown[formula % FORMULA_SLOTS] = true;
+}
+
+bool haken_formula_as_written(uint8_t formula, const uint8_t reply[128]) {
+    if ((formula >= FORMULA_SLOTS) || !gWrittenKnown[formula]) {
+        return true;
+    }
+
+    for (uint32_t i = 0; i < FORMULA_BASE_COUNT; i++) {
+        if (reply[kFormulaBase[i].id] != gWritten[formula][kFormulaBase[i].id]) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void haken_formula_resend(tHakenMessage * m, uint8_t formula) {
+    if ((formula == 0) || (formula >= FORMULA_SLOTS) || !gWrittenKnown[formula]) {
+        return;
+    }
+    haken_cc(m, kHakenCh16, kHakenCcFormSel, formula);
+    haken_cc(m, kHakenCh16, kHakenCcStream, kHakenStreamForm);
+
+    for (uint32_t i = 0; i < FORMULA_BASE_COUNT; i++) {
+        haken_stream_pair(m, kFormulaBase[i].id, gWritten[formula][kFormulaBase[i].id]);
     }
 }
 
 // One formula id, without rewriting the rest of the formula
 void haken_formula_poke(tHakenMessage * m, uint8_t formula, uint8_t id, uint8_t value) {
+    if (formula == 0) {
+        return;
+    }
     haken_cc(m, kHakenCh16, kHakenCcFormSel, formula);
     haken_cc(m, kHakenCh16, kHakenCcStream, kHakenStreamForm);
     haken_stream_pair(m, id, value);
+
+    if (formula < FORMULA_SLOTS) {
+        gWritten[formula][id] = value;
+    }
 }
 
 // notes §3

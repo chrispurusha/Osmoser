@@ -69,15 +69,24 @@ First version, oscillators and filter as the AllAlikes start (code-notes `subtra
 
 | Page | Section | Controls |
 |---|---|---|
-| OSC | OSC 1 | Type (DSF, integrated DSF, 7 saws, noise), Shape (S), Octave (tracks the whole keyboard) |
-| | OSC 2 | Type, Shape, Octave, Semi |
-| | MIXER | Osc 1, Osc 2 |
-| FILTER | FILTER | Type (LP 12, HP 12, BP, notch, LP/HP shelf, LP/HP 6), Cutoff (20 Hz-10 kHz), Resonance, Env Amt |
-| ENV | AMP ENV | Attack, Decay (10 ms-10 s), Sustain, Release (time to -60 dB) |
-| | FILTER ENV | Attack, Decay, Sustain, Release, Amount (to 10 kHz, added to the cutoff) |
+| OSC | OSC 1 | Wave (saw, square, triangle, LeCaine: a WaveBank), PW, Octave (tracks the whole keyboard), Voices 1-5 |
+| | OSC 2 | Wave, PW, Octave, Semi, Voices |
+| | UNISON | Detune (the further voices, up to about 51 cents) |
+| | MIXER | Osc 1, Osc 2, Noise |
+| FILTER | FILTER | Type (LP, HP, BP, notch, LP/HP shelf, LP/HP 1-pole, ladder, diode ladder), Slope (x1-x4 cascade), Cutoff (20 Hz-10 kHz), Resonance, Env Amt |
+| ENV | AMP ENV | Attack, Decay (10 ms-10 s), Sustain, Release (time to -60 dB; the Osmose's knob iv), Curve |
+| | FILTER ENV | Attack, Decay, Sustain, Release, Amount (to 10 kHz, added to the cutoff), Curve |
 | | KEY DEPTH | Level: how much the key's depth sets the level (Z squared) |
-| GLOBAL | PLAY | Mode (POLY / MONO), Mono (LEGATO, RETRIG, RETRIG LIFT) |
-| | OUTPUT | Pre, Post, Reverb (the preset's channel 1 controls, raw), Volume (cc7) |
+| MOD | LFO | Rate (0.1-10 Hz), Shape (SINE / SQUARE), Vibrato and Aftertouch (Y to vibrato; about a semitone at full), Cutoff, PW |
+| | CUTOFF MOD | Aftertouch (Y), Key Depth (Z squared): each up to two octaves up; Key Track |
+| FX | DELAY | Sync (OFF, 1/16 ... 1/2 with triplets and dotted: follows MIDI clock inside the instrument), Time (10 ms-1.6 s), Feedback, Mix |
+| | REVERB | Type (SHORT / LONG), Decay, Damping, Darkness, Diffuse, Pre-Delay, HPF, Mix (the recirculator) |
+| GLOBAL | PLAY | Mode (POLY / MONO), Mono (LEGATO, RETRIG, RETRIG LIFT), Priority (LAST / LOUDEST), Voices (2-12), Glide |
+| | OUTPUT | Pre, Post (the preset's channel 1 controls, raw), Volume (cc7) |
+
+The Osmose's own knobs (macros i-vi) play Cutoff, Resonance, Env Amt, Release, Osc 1 and Osc 2, named in the
+template's ConText as factory presets do (code-notes `subtractive.c.md` §25). The layout follows the factory
+analogue presets (findings 2026-12-01): WaveBank oscillators into one Osc/Filter bank used as the filter.
 
 Envelopes are built from Shape Generators 1-4 and formula persistence (code-notes `subtractive.c.md` §8-11);
 LFOs, Z, velocity, drive and effects come next. Limits to
@@ -95,3 +104,11 @@ dials, two-option controls as flip buttons, double-click to the default.
 5. Reading the layout back into the panel (built); presets of the panel saved as files.
 6. HAKEN: the matrix and formula view.
 7. Later: the Expressive E side's preset list.
+
+## 8. Optional blocks and the formula budget (proposal, owner 2026-12-01)
+
+The EaganMatrix has 44 formulas; the full template uses 40. Rather than ever more fixed features, each block beyond
+the core (oscillators, filter, envelopes) could be switched on or off - delay, unison detune, LFO routes, key and
+touch modulation, velocity - with the template written from the blocks that are on and formulas allocated as they
+are, a warning when a block would not fit. Recognising such a layout would go by a description written into the
+preset (the ConText stream has room) instead of a fixed cell list. Not built.

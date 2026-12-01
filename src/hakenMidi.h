@@ -66,6 +66,7 @@ bool haken_midi_connect(const char * portName);            // NULL: the first po
 void haken_midi_disconnect(void);
 uint32_t haken_midi_port_names(char names[][HAKEN_PORT_MAX], uint32_t max);
 bool haken_midi_send(const tHakenMessage * m);
+void haken_midi_pause(double ms);         // delay whatever is sent next
 void haken_midi_request_config(void);
 void haken_midi_keepalive(void);          // "Editor is here", once a second
 bool haken_midi_preset_changed(void);     // the instrument announced a new preset since last asked

@@ -440,6 +440,16 @@ bool haken_midi_send(const tHakenMessage * m) {
     return true;
 }
 
+// notes §9: nothing goes out for this long after what was sent last
+void haken_midi_pause(double ms) {
+    uint64_t now = mach_absolute_time();
+
+    if (gNextSendAt < now) {
+        gNextSendAt = now;
+    }
+    gNextSendAt += host_ticks(ms);
+}
+
 bool haken_midi_preset_changed(void) {
     return atomic_exchange(&gPresetChanged, false);
 }
@@ -472,6 +482,11 @@ void haken_midi_preset(tHakenPreset * out) {
 void haken_midi_request_formula(uint8_t formula) {
     tHakenMessage m;
 
+    if (formula < HAKEN_FORMULAS) {     // read again: the copy held is no longer the latest
+        pthread_mutex_lock(&gLock);
+        gPreset.formulaRead[formula] = false;
+        pthread_mutex_unlock(&gLock);
+    }
     haken_message_clear(&m);
     haken_cc(&m, kHakenCh16, kHakenCcFormSel, formula);
     haken_midi_send(&m);

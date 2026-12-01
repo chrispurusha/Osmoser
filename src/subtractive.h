@@ -63,6 +63,53 @@ enum {
     kSubTouchLevel,
     kSubPlayMode,
     kSubMonoMode,
+    kSubOsc1Voices,
+    kSubOsc2Voices,
+    kSubDetune,
+    kSubMixNoise,
+    kSubFilterSlope,
+    kSubVibRate,
+    kSubVibDepth,
+    kSubVibAftertouch,
+    kSubCutoffAftertouch,
+    kSubCutoffKeyDepth,
+    kSubGlide,
+    kSubDelaySync,
+    kSubDelayTime,
+    kSubDelayFeedback,
+    kSubDelayMix,
+    kSubLfoShape,
+    kSubLfoCutoff,
+    kSubLfoPw,
+    kSubKeyTrack,
+    kSubReverbType,
+    kSubReverbDecay,
+    kSubReverbDamping,
+    kSubReverbDarkness,
+    kSubReverbDiffuse,
+    kSubReverbPreDelay,
+    kSubReverbHpf,
+    kSubPolyphony,
+    kSubAmpCurve,
+    kSubFltCurve,
+    kSubMonoPriority,
+    kSubUnisonOn,
+    kSubLfoOn,
+    kSubCutoffModOn,
+    kSubDelayOn,
+    kSubOsc2On,
+    kSubOsc3On,
+    kSubOsc3Type,
+    kSubOsc3Shape,
+    kSubOsc3Octave,
+    kSubOsc3Semi,
+    kSubMixOsc3,
+    kSubFilter2On,
+    kSubFilter2Routing,
+    kSubFilter2Type,
+    kSubFilter2Slope,
+    kSubFilter2Cutoff,
+    kSubFilter2Resonance,
     kSubControlCount
 };
 
@@ -70,6 +117,7 @@ extern const tPanelPage kSubtractivePages[];
 extern const uint32_t   kSubtractivePageCount;
 
 void subtractive_send_template(void);                           // the whole layout, then every control's value
+void subtractive_send_missing(const tHakenPreset * preset);     // after a read-back that did not match
 void subtractive_changed(uint32_t id, double normalized);       // one control, live
 bool subtractive_text(uint32_t id, double normalized, char * out, size_t size);
 bool subtractive_matches(const tHakenPreset * preset);          // the edit buffer holds our layout
@@ -78,8 +126,11 @@ void subtractive_read_back_formulas(const tHakenPreset * preset);
 bool subtractive_formulas_complete(const tHakenPreset * preset);
 void subtractive_tick(void);                                    // sends what was held back; call every loop
 
-extern const uint8_t    kSubtractiveFormulas[];                 // to request after a match
-extern const uint32_t   kSubtractiveFormulaCount;
+uint32_t subtractive_layout_formulas(uint8_t * out);            // every formula of the layout
+uint32_t subtractive_formula_list(uint8_t * out);               // the formulas to request after a match
+void subtractive_set_blocks(uint32_t mask);                     // a test aid: the On buttons from a mask
+bool subtractive_take_layout_change(void);                      // a block was switched: send the template again
+const char * subtractive_mismatch(void);                        // why the last subtractive_matches() said no
 
 #ifdef __cplusplus
 }
