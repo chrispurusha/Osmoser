@@ -249,3 +249,20 @@ a sensitivity control first (built, §53). Strike velocity is parked.
   output carries the slider as cc1 meanwhile (owner).
 - **"Reduce Polyphony" is Task 10** (ch16 cc109 10). The Osmose sent it 67 times in 10 s with a ladder filter at 4
   voices while UsgDisp said DSP 1 60% - the heartbeat is no overload detector.
+
+## 2026-12-01 - clicks on note start
+
+- **The click is the amp stepping at 1 kHz.** Notes played over MIDI with pressure (osmose_probe seq, D1 7F) and
+  captured on QU-24 3/4 (wavebank/clk_onsets.wav): every onset carries a burst above 5 kHz about 38 dB under the
+  note's peak for 6-8 ms, then 40 dB lower. Its spikes sit on an exact 1 ms grid from the onset (1.00, 2.00, 4.00,
+  5.00 ms), 17 dB above the folded average - a control-rate gain applied in steps while the level climbs in about
+  5 ms. The release and sustain show the same grid much weaker. A slower attack makes each step smaller, which is
+  why only an impractically long one hides it (owner).
+- **Not the filter envelope**: Env Amt (macro iii) was 0 in that patch, and the burst is far shorter than any decay.
+- **Macro vi did most of the cutoff there** (Mod To CUTOFF, cutoff dial at 16): with vi at 0 the note fell from
+  0.19 to 0.003 peak.
+- **A MIDI note with no pressure is silent** in the template (level follows key depth): send channel pressure too.
+- **Fixed by interpolation on the amplifier formula** (N, formula 15 in that layout): 0 gave a -59/-60 dB burst,
+  3/6/12 gave -76..-89, and 4 with nothing else playing -79..-94 (clk_interp_*.wav). The attack still reaches
+  full level within a few ms.
+- **Post 127 distorts with high resonance** (owner): the default is now 100.

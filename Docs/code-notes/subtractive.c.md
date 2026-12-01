@@ -60,10 +60,11 @@ left as they were.
 
 The preset's own channel 1 controls (HakenMidi.h ch1 Pre cc26, Post cc18, ReciMix cc24), raw 0..127 until their
 laws are known. Sending the template sends them too, so the previous preset's gains and reverb mix no longer carry
-over. Defaults Pre 52, Post 127 since 2026-12-01 (owner: about -18 dB on the DAW; measured clean, crest factor 8.4
+over. Defaults Pre 52, Post 127 (now 100, below) since 2026-12-01 (owner: about -18 dB on the DAW; measured clean, crest factor 8.4
 dB against 8.1 at 63/63, about 20 dB louder). Before that 63/63: measured with a 4-note chord, both oscillators at 0.8 and full
 pressure, 12 dB louder than 53/52 with the same crest factor (13.3 against 13.6 dB) and harmonic balance; at 127/127
 the master saturation crushed it (crest factor 1.6 dB). The reverb mix moved to FX (§38).
+Post came down to 100 the same day: at 127 a high resonance distorted (owner).
 
 ## 8. Envelope times
 
@@ -120,8 +121,7 @@ and Pre, Post and Reverb from channel 1.
 
 A formula's Interpolation smooths rises as well as falls. At the base record's 40 the amp was at 0.14 about 5 ms
 into a 10 ms attack; at 0 it was at 0.48, as the dial says (20: 0.26, 10: 0.31; findings 2026-11-23). The
-envelope formulas' inputs are smooth already (SG ramps and macros), so they run at 0.
-
+envelope formulas' inputs are smooth already (SG ramps and macros), so they run at 0 - except the amplifier N itself, whose output steps (§61).
 
 ## 15. Release edits are held back
 
@@ -487,4 +487,12 @@ Send Template and the replace confirmation start a new sound: every control goes
 panel does not show are put to neutral in the template too - Audio In, Round Rate, the EQ mix and the compressor
 mix (cc19, 25, 85, 93) - so nothing of the previous sound's processing remains. Block switches, mends and the
 automatic re-sends keep the panel's values.
+
+## 61. Interpolation 4 on the amplifier
+
+The amplifier formula N is applied once per millisecond, and with interpolation 0 (§14) each update is a step: a
+fast attack climbs in a few such steps and each one clicks (findings 2026-12-01). N alone now has interpolation 4
+(`AMP_INTERP`): it smooths the steps without lagging the attack the way the default 40 did. The click above 5 kHz
+fell from about -60 dB to -79..-94 dB, with the note at -15 dB; 3, 6 and 12 measured much the same. The SG and
+gate formulas feeding N keep their own settings.
 

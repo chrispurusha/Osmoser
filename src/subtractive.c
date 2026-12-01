@@ -262,6 +262,7 @@ static bool          gLaidOut = false;
 #define LFO_CUTOFF_HEIGHT         (75)   // the cutoff x(1 +- 0.75) at full
 #define LFO_PW_HEIGHT             (45)   // the duty +-0.45 at full
 #define GATE_INTERP               (4)    // notes §37: a little smoothing of the key's depth
+#define AMP_INTERP                (4)    // notes §61: smooths the amplifier's 1 ms steps, the note-start click
 #define SHAPE_SQUARE              (10)   // 1 then -1  // the MIDI clock ancillary value is 1.0 at 120 quarter notes a minute
 #define TIME_MIN_S                (0.01) // notes §8: an SG at W x100 x a macro of at most 1 runs at 100 Hz at most
 #define TIME_MAX_S                (10.0)
@@ -538,9 +539,9 @@ static const tPanelSection kModSections[]        = {
 };
 
 static const tPanelControl kOutput[]             = {
-    {kSubPreGain,  "Pre",    ePanelDial, 127, NULL, 52.0 / 127.0},   // notes §7: about -18 dB on the owner's DAW, clean
-    {kSubPostGain, "Post",   ePanelDial, 127, NULL,          1.0},
-    {kSubVolume,   "Volume", ePanelDial, 127, NULL,          1.0},   // notes §19: last, as on every Alike
+    {kSubPreGain,  "Pre",    ePanelDial, 127, NULL,  52.0 / 127.0},  // notes §7: about -18 dB on the owner's DAW, clean
+    {kSubPostGain, "Post",   ePanelDial, 127, NULL, 100.0 / 127.0},  // notes §7: 127 distorted with high resonance
+    {kSubVolume,   "Volume", ePanelDial, 127, NULL,           1.0},  // notes §19: last, as on every Alike
 };
 
 // notes §41: the attack and decay SG readings' shape
@@ -872,6 +873,7 @@ typedef struct {
     uint8_t persist;                    // persistence: the release, on the attack formulas
     uint8_t blendMacro;                 // notes §40: 0, or the macro blending persistence 0 -> 100
     uint8_t modInputs;                  // notes §58: W x (Y + Z), Y and Z the Env Amt and Mod macros
+    uint8_t interp;                     // notes §61: 0 except on the amplifier
 } tEnvFormula;
 
 static uint8_t env_height(uint8_t height) {
@@ -887,7 +889,7 @@ static void env_formula(tHakenMessage * m, uint8_t formula, tEnvFormula f) {
         {kIdScaleW,   (uint8_t)((f.scaleMacro != 0) ? SCALE_MACRO : 0)         }, {kIdSWMacr,    (uint8_t)((f.scaleMacro != 0) ? HAKEN_MACRO_SELECT(f.scaleMacro) : 0)},
         {kIdNegW,     f.negW                                                   }, {kIdHeightW,   env_height(f.height)                                                 }, {kIdVBegX,         0}, {kIdVEndX,           0},
         {kIdAncOp,    f.ancOp                                                  }, {kIdAncVal,    f.ancVal                                                             }, {kIdAncOp2, f.ancOp2}, {kIdAncVal2, f.ancVal2},
-        {kIdInterp,                                                           0}, // notes §14: the default 40 lagged a 10 ms attack by about as much again
+        {kIdInterp,   f.interp                                                 }, // notes §14: the default 40 lagged a 10 ms attack by about as much again
         {kIdPersist,  f.persist                                                },
         {kIdBlend,    (uint8_t)((f.blendMacro != 0) ? BLEND_MACRO : 0)         }, {kIdBlMacForm, (uint8_t)((f.blendMacro != 0) ? HAKEN_MACRO_SELECT(f.blendMacro) : 0)},
         {kIdHeightW2, (uint8_t)((f.blendMacro != 0) ? env_height(f.height) : 0)}, {kIdPersist2,  (uint8_t)((f.blendMacro != 0) ? RELEASE_PERSIST_MAX : 0)             },
@@ -977,7 +979,7 @@ static void envelope_formulas(tHakenMessage * m) {
     env_formula(m, FORM_AMP_DECAY_START, (tEnvFormula){sg1, SHAPE_RAMP_UP, MULT_1, ANC_SUB, ANC_HALF, ANC_ADD, ANC_FORMULA(FORM_AMP_ENDED), 0, 0, HEIGHT_HALF});
     env_formula(m, FORM_AMP_ATTACK, (tEnvFormula){sg1, curve_shape(kSubAmpCurve), MULT_1, ANC_MUL, ANC_FORMULA(FORM_AMP_GATE), ANC_NONE, 0, 0, 0, 0, MACRO_AMP_RELEASE});
     // notes §16: the decay is 1 - (ramp up x depth), its SG held stopped until the attack ends
-    env_formula(m, FORM_AMP, (tEnvFormula){sg2, curve_shape(kSubAmpCurve), MULT_1, ANC_ADD, ANC_ONE, ANC_MUL, ANC_FORMULA(FORM_AMP_ATTACK), MACRO_AMP_DECAY_DEPTH, 1, HEIGHT_MINUS_ONE});
+    env_formula(m, FORM_AMP, (tEnvFormula){sg2, curve_shape(kSubAmpCurve), MULT_1, ANC_ADD, ANC_ONE, ANC_MUL, ANC_FORMULA(FORM_AMP_ATTACK), MACRO_AMP_DECAY_DEPTH, 1, HEIGHT_MINUS_ONE, .interp = AMP_INTERP});
 
     macro_formula(m, FORM_FLT_ATTACK_RATE, MULT_100, MACRO_FLT_ATTACK);
     macro_formula(m, FORM_FLT_DECAY_RATE, MULT_100, MACRO_FLT_DECAY);

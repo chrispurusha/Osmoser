@@ -33,7 +33,8 @@ git clone --recurse-submodules https://github.com/chrispurusha/SynthLib.git
 git clone https://github.com/chrispurusha/Osmoser.git
 ```
 
-Open `Osmoser.xcodeproj` and build; it runs `../SynthLib/do-build` first. The probe needs only the Xcode command
+`./do-build` builds a universal Release app and installs it in `/Applications` (`--no-install` builds only; it will not
+replace a running copy). Or open `Osmoser.xcodeproj` and build; either runs `../SynthLib/do-build` first. The probe needs only the Xcode command
 line tools:
 
 ```
@@ -42,6 +43,17 @@ line tools:
 ```
 
 After editing source files, run `./do-uncrustify` (`brew install uncrustify`).
+
+## Releases
+
+```
+./do-release 0.1.0-beta.1   # the first one: no tag to bump from yet
+./do-release beta           # after that: the next beta from the newest V* tag (patch, minor, major, final too)
+```
+
+A clean universal (arm64 + x86_64) Release build, ad-hoc signed, in a `.dmg` on the Desktop with a
+`Read Me First.txt` on clearing the quarantine flag (the app is not notarized). The script prints the `git tag`
+commands; it never tags or pushes.
 
 ## Trademarks
 
