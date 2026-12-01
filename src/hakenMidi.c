@@ -24,6 +24,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include <strings.h>
 #include <unistd.h>
 #include <mach/mach_time.h>
@@ -151,6 +152,15 @@ static void ch16_cc(uint8_t cc, uint8_t value) {
         gHaveVersHi = true;
     } else if ((cc == kHakenCcVersLo) && gHaveVersHi) {
         gDevice.firmware = ((128.0 * gVersHi) + value) / 100.0;
+    } else if ((cc == kHakenCcTask) && (value == kHakenTaskReducePoly)) {
+        struct timespec ts;
+
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        gDevice.reducePolyAt = (double)ts.tv_sec + ((double)ts.tv_nsec / 1e9);
+    } else if (cc == kHakenCcUsage) {     // notes §10: 32 x DSP + usage in 4% units
+        if ((value >> 5) < 4) {
+            gDevice.dspUsage[value >> 5] = (uint8_t)((value & 31) * 4);
+        }
     } else if (cc == kHakenCcCvcHi) {
         snprintf(gDevice.hardware, sizeof(gDevice.hardware), "%s", hardware_name(value >> 2));
     }

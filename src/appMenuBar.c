@@ -64,7 +64,7 @@ static void action_read(int index) {
 
 static void action_send_template(int index) {
     (void)index;
-    osmoser_send_template();
+    osmoser_send_fresh_template();
 }
 
 static void open_file_menu(tCoord anchor) {

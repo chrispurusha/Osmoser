@@ -221,3 +221,31 @@ and Form_Poke streams in documented form) and the preset description texts:
   what differs, about 1.5 s.
 - **The mod slider is pedal 2** (Preset Cookbook), its controller the Pedal2 setting - cc13 (macro ii) by default.
 - **Pre 52 / Post 127** is about -18 dB on the owner's DAW and clean.
+
+## 2026-12-01 - dropped notes and DSP
+
+- **Notes dropped in POLY were memory, not CPU**: the delay's 1.6 s memory starved the WaveBank voices; at 800 ms 8
+  voices are whole. Polyphony expansion lost notes too and is now off.
+- **UsgDisp = 32 x DSP + usage in 4% units** (HakenMidi.h cc_txUsg_rxDis). DSP 1 holds the voices (~10-12% each
+  here), DSP 3 the shared effects (recirculator ~8%). Table in code-notes subtractive.c.md §52.
+- **The Osmose gives the EaganMatrix no key velocity**; loudness follows key depth (Z), so pressing faster reaches
+  depth sooner - the owner's "velocity". A true strike value (Z derivative held for the note) needs calibrating
+  with real key strikes.
+
+## 2026-12-01 - key speed, measured with the owner playing
+
+A formula of Z in Derivative mode (key speed), persistence 90, watched with formFloat while the owner played soft,
+medium and hard notes: held peaks soft 0.02-0.05, medium 0.04-0.06, hard 0.87-1.0 (capped at the formula's 1.0) -
+about 40:1, so a strike velocity would need a logarithmic law. Releasing the key reads negative (-0.06 to -0.19).
+Persistence does not reset per note (a hard strike took 20 s and more to fade), so the value would have to be
+sampled once per note: an SG reading with a SampleAndHold shape samples a formula when its SG triggers (User's
+Guide 7.4) - the attack SG at note start. Owner: with the voice loss fixed, depth-driven loudness is good enough;
+a sensitivity control first (built, §53). Strike velocity is parked.
+
+## 2026-12-01 - mod slider, overload warnings
+
+- **The mod slider is pedal 2**, routed by s_Mat_Poke Pedal2 - but only to the 7-bit controllers: cc43 (a 14-bit
+  macro's coarse byte) did nothing, cc17 (macro vi) works (multiplier 1.08 -> 2.00 measured). The Osmose's own MIDI
+  output carries the slider as cc1 meanwhile (owner).
+- **"Reduce Polyphony" is Task 10** (ch16 cc109 10). The Osmose sent it 67 times in 10 s with a ladder filter at 4
+  voices while UsgDisp said DSP 1 60% - the heartbeat is no overload detector.

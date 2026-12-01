@@ -82,8 +82,9 @@ bool panel_release_opening(tCoord coord);   // true for the release of the press
 bool panel_dragging(void);
 double panel_value(uint32_t id);
 void panel_set_value(uint32_t id, double normalized);
+void panel_reset(void);                                  // every control to its initial value
 uint32_t panel_mode(void);
-void panel_set_available(uint32_t mode, bool available);   // notes §7: grey, and a press asks the host instead
+void panel_set_available(uint32_t mode, bool available); // notes §7: grey, and a press asks the host instead
 
 #ifdef __cplusplus
 }

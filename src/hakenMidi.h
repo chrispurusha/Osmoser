@@ -42,6 +42,8 @@ typedef struct {
     double   firmware;               // 0 until VersHi and VersLo have arrived
     char     presetName[HAKEN_NAME_MAX];
     uint32_t received;               // messages, for a sign of life
+    double   reducePolyAt;           // notes §10: when the instrument last said "Reduce Polyphony" (CLOCK_MONOTONIC s)
+    uint8_t  dspUsage[4];            // notes §10: percent per DSP 1..3, from the heartbeat (0: not reported)
 } tHakenDevice;
 
 #define HAKEN_ROWS        (17)

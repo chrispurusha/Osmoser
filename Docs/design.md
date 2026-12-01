@@ -69,24 +69,24 @@ First version, oscillators and filter as the AllAlikes start (code-notes `subtra
 
 | Page | Section | Controls |
 |---|---|---|
-| OSC | OSC 1 | Wave (saw, square, triangle, LeCaine: a WaveBank), PW, Octave (tracks the whole keyboard), Voices 1-5 |
-| | OSC 2 | Wave, PW, Octave, Semi, Voices |
+| OSC | OSC 1 | Wave (saw, square, triangle, LeCaine: a WaveBank), PW, Octave (tracks the whole keyboard), Fine (+-50 c), Stack 1-5 (2 or more switches UNISON on) |
+| | OSC 2 | On, Wave, PW, Octave, Semi, Fine, Stack |
 | | UNISON | Detune (the further voices, up to about 51 cents) |
-| | OSC 3 | On, Type (DSF, INT DSF, PWM), Shape, Octave, Semi |
+| | OSC 3 | On, Type (DSF, INT DSF, PWM), Shape, Octave, Semi, Fine |
 | | MIXER | Osc 1, Osc 2, Osc 3, Noise |
 | FILTER | FILTER 2 | On, Routing (SERIES / PARALLEL), Type, Slope, Cutoff (offset from filter 1, -3..+3 octaves) |
-| FILTER | FILTER | Type (LP, HP, BP, notch, LP/HP shelf, LP/HP 1-pole, ladder, diode ladder), Slope (x1-x4 cascade), Cutoff (20 Hz-10 kHz), Resonance, Env Amt |
+| FILTER | FILTER | Type (LP, HP, BP, notch, LP/HP shelf, ladder, diode ladder), Slope (6-48 dB; 6 and 18 dB are the 1-pole filters; ladders fixed), Cutoff (20 Hz-10 kHz), Resonance, Env Amt, Mod (vi) depth, Mod To (CUTOFF / ENV AMT: what the mod slider moves) |
 | ENV | AMP ENV | Attack, Decay (10 ms-10 s), Sustain, Release (time to -60 dB; the Osmose's knob iv), Curve |
 | | FILTER ENV | Attack, Decay, Sustain, Release, Amount (to 10 kHz, added to the cutoff), Curve |
-| | KEY DEPTH | Level: how much the key's depth sets the level (Z squared) |
+| | KEY DEPTH | Level (how much the key's depth sets the level), Sensitivity (full at 100%..25% depth), Curve (SOFT / LINEAR / HARD) |
 | MOD | LFO | Rate (0.1-10 Hz), Shape (SINE / SQUARE), Vibrato and Aftertouch (Y to vibrato; about a semitone at full), Cutoff, PW |
-| | CUTOFF MOD | Aftertouch (Y), Key Depth (Z squared): each up to two octaves up; Key Track |
-| FX | DELAY | Sync (OFF, 1/16 ... 1/2 with triplets and dotted: follows MIDI clock inside the instrument), Time (10 ms-1.6 s), Feedback, Mix |
-| | REVERB | Type (SHORT / LONG), Decay, Damping, Darkness, Diffuse, Pre-Delay, HPF, Mix (the recirculator) |
-| GLOBAL | PLAY | Mode (POLY / MONO), Mono (LEGATO, RETRIG, RETRIG LIFT), Priority (LAST / LOUDEST), Voices (2-12), Glide |
+| | CUTOFF MOD | On, Aftertouch (Y), Key Depth (Z squared): each up to two octaves up; Key Track |
+| FX | DELAY | On (off by default), Sync (OFF, 1/16 ... 1/2 with triplets and dotted: follows MIDI clock inside the instrument), Time (10 ms-0.8 s), Feedback, Mix |
+| | REVERB | On (off by default), Type (SHORT / LONG), Decay, Damping, Darkness, Diffuse, Pre-Delay, HPF, Mix (the recirculator) |
+| GLOBAL | PLAY | Mode (POLY / MONO), Mono (LEGATO, RETRIG, RETRIG LIFT), Priority (LAST / LOUDEST), Voices (2-8), Glide |
 | | OUTPUT | Pre, Post (the preset's channel 1 controls, raw), Volume (cc7) |
 
-The Osmose's own knobs (macros i-vi) play Cutoff, Resonance, Env Amt, Release, Osc 1 and Osc 2, named in the
+The Osmose's own knobs (macros i-vi) play Cutoff, Resonance, Env Amt, Release, Osc 1 and Mod (the mod slider too), named in the
 template's ConText as factory presets do (code-notes `subtractive.c.md` §25). The layout follows the factory
 analogue presets (findings 2026-12-01): WaveBank oscillators into one Osc/Filter bank used as the filter.
 

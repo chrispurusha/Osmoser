@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 // notes §4
@@ -126,6 +127,12 @@ static bool         gFormulasVerifying;
 static tHakenPreset gLastPreset;
 static bool         gTemplatePending;    // a template was sent and has not yet been seen whole
 
+// notes §15: a new sound - every control at its default, not what the panel last read from another sound
+void osmoser_send_fresh_template(void) {
+    panel_reset();
+    osmoser_send_template();
+}
+
 void osmoser_send_template(void) {
     subtractive_send_template();
     haken_midi_pause(CHECK_PAUSE_MS);
@@ -136,7 +143,7 @@ void osmoser_send_template(void) {
 
 static void on_replace_confirmed(bool confirmed) {
     if (confirmed) {
-        osmoser_send_template();
+        osmoser_send_fresh_template();
     }
 }
 
@@ -281,8 +288,8 @@ static void follow_edit_buffer(void) {
 }
 
 static void draw_header(double width) {
-    char         status[192];
-    tHakenDevice d = haken_midi_device();
+    char            status[192];
+    tHakenDevice    d        = haken_midi_device();
 
     set_rgb_colour((tRgb){0.95, 0.95, 0.97});
     render_text(mainArea, (tRectangle){{MARGIN_X, TITLE_Y}, {0.0, 18.0}}, WINDOW_TITLE);
@@ -298,6 +305,26 @@ static void draw_header(double width) {
     set_rgb_colour((tRgb)RGB_GREY_7);
     render_text(mainArea, (tRectangle){{STATUS_X, TITLE_Y + 4.0}, {0.0, TEXT_H}}, status);
 
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+
+    double          now      = (double)ts.tv_sec + ((double)ts.tv_nsec / 1e9);
+    bool            overload = (d.reducePolyAt > 0.0) && ((now - d.reducePolyAt) < 3.0); // notes §14
+
+    if (d.connected && d.heard && (d.dspUsage[1] != 0)) {   // notes §14: how near the instrument is to dropping voices
+        char    dsp[64];
+        uint8_t most = d.dspUsage[1];
+
+        for (int k = 2; k <= 3; k++) {
+            most = (d.dspUsage[k] > most) ? d.dspUsage[k] : most;
+        }
+
+        snprintf(dsp, sizeof(dsp), overload ? "DSP %u / %u / %u %%  -  REDUCE POLYPHONY" : "DSP %u / %u / %u %%", d.dspUsage[1], d.dspUsage[2], d.dspUsage[3]);
+        set_rgb_colour(((most >= 92) || overload) ? (tRgb){1.0, 0.45, 0.35}
+                                                              : (tRgb)RGB_GREY_7);
+        render_text(mainArea, (tRectangle){{STATUS_X + get_text_width(status, TEXT_H, eNoCache) + 24.0, TITLE_Y + 4.0}, {0.0, TEXT_H}}, dsp);
+    }
     (void)width;
 }
 

@@ -30,36 +30,38 @@ extern "C" {
 
 // Names follow Haken Audio's HakenMidi.h, so the two can be read side by side.
 enum {
-    kHakenCh1         = 0,
-    kHakenCh16        = 15,
+    kHakenCh1            = 0,
+    kHakenCh16           = 15,
 
-    kHakenCcFormSel   = 34,
-    kHakenCcRow       = 40,
-    kHakenCcCol       = 41,
-    kHakenCcMatVal    = 44,
-    kHakenCcMatOp     = 45,
-    kHakenCcStream    = 56,
-    kHakenCcFracPed   = 86,         // low 7 bits of macros m7..m48, sent just before their cc
-    kHakenCcFracPedEx = 97,         // low 7 bits of macros m49..m90
-    kHakenCcVersHi    = 102,
-    kHakenCcVersLo    = 103,
-    kHakenCcCvcHi     = 104,
-    kHakenCcTask      = 109,
-    kHakenCcEditor    = 116,
+    kHakenCcFormSel      = 34,
+    kHakenCcRow          = 40,
+    kHakenCcCol          = 41,
+    kHakenCcMatVal       = 44,
+    kHakenCcMatOp        = 45,
+    kHakenCcStream       = 56,
+    kHakenCcFracPed      = 86,      // low 7 bits of macros m7..m48, sent just before their cc
+    kHakenCcFracPedEx    = 97,      // low 7 bits of macros m49..m90
+    kHakenCcVersHi       = 102,
+    kHakenCcVersLo       = 103,
+    kHakenCcCvcHi        = 104,
+    kHakenCcTask         = 109,
+    kHakenCcUsage        = 114,     // UsgDisp: processing usage, sent with the heartbeat
+    kHakenCcEditor       = 116,
 
-    kHakenStreamName  = 0,
-    kHakenStreamText  = 1,
-    kHakenStreamForm  = 19,         // s_Form_Poke
-    kHakenStreamMat   = 20,         // s_Mat_Poke
-    kHakenStreamEnd   = 127,
+    kHakenStreamName     = 0,
+    kHakenStreamText     = 1,
+    kHakenStreamForm     = 19,      // s_Form_Poke
+    kHakenStreamMat      = 20,      // s_Mat_Poke
+    kHakenStreamEnd      = 127,
 
-    kHakenTaskConfig  = 16,         // configToMidi
+    kHakenTaskConfig     = 16,      // configToMidi
+    kHakenTaskReducePoly = 10,      // tx: the instrument shows "Reduce Polyphony"
 
-    kHakenMatClear    = 125,        // ccMatOp: clear the matrix
-    kHakenMatStart    = 126,        // ccMatOp: matrix data follows
-    kHakenMatNoHilite = 119,        // ccMatOp: ends the matrix in a configuration reply
-    kHakenMatW        = 45,         // ccMatVal: the predefined W formula (gated)
-    kHakenMatOne      = 50,         // ccMatVal: the constant 1
+    kHakenMatClear       = 125,     // ccMatOp: clear the matrix
+    kHakenMatStart       = 126,     // ccMatOp: matrix data follows
+    kHakenMatNoHilite    = 119,     // ccMatOp: ends the matrix in a configuration reply
+    kHakenMatW           = 45,      // ccMatVal: the predefined W formula (gated)
+    kHakenMatOne         = 50,      // ccMatVal: the constant 1
 };
 
 // Rows and columns of the matrix (HakenMidi.h's ccRow and ccCol values)

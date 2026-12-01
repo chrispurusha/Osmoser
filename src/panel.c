@@ -124,6 +124,25 @@ void panel_init(const tPanelMode * modes, uint32_t count, const tPanelHost * hos
     }
 }
 
+// every control back to its initial value
+void panel_reset(void) {
+    for (uint32_t m = 0; m < gModeCount; m++) {
+        for (uint32_t p = 0; p < gModes[m].count; p++) {
+            const tPanelPage * page = &gModes[m].pages[p];
+
+            for (uint32_t s = 0; s < page->count; s++) {
+                for (uint32_t c = 0; c < page->sections[s].count; c++) {
+                    const tPanelControl * control = &page->sections[s].controls[c];
+
+                    if (control->id < PANEL_MAX_CONTROLS) {
+                        gValue[control->id] = control->initial;
+                    }
+                }
+            }
+        }
+    }
+}
+
 double panel_value(uint32_t id) {
     return (id < PANEL_MAX_CONTROLS) ? gValue[id] : 0.0;
 }

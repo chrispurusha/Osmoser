@@ -110,6 +110,14 @@ enum {
     kSubFilter2Slope,
     kSubFilter2Cutoff,
     kSubFilter2Resonance,
+    kSubReverbOn,
+    kSubTouchSensitivity,
+    kSubTouchCurve,
+    kSubOsc1Fine,
+    kSubOsc2Fine,
+    kSubOsc3Fine,
+    kSubModCutoff,
+    kSubModTarget,
     kSubControlCount
 };
 

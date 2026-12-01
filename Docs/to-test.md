@@ -39,3 +39,12 @@ to `todo.md`.
 - Mod slider: cutoff up to about +1.6 octaves with CUTOFF MOD on, nothing to the resonance
 - Delay Mix 0 really silent after a template (values now re-sent from the panel)
 - Pre 52 / Post 127 with big chords and 5 unison voices: no crunch
+- POLY repeated notes on one key with real keys (fixed: delay memory 800 ms, expansion off); Voices 6 and 8 with every block on - watch the header's DSP readout
+- Reverb On/Off and Delay On/Off (both off by default now)
+- ENV KEY DEPTH Sensitivity and Curve by hand: lighter touch reaching full level; HARD louder early
+- FILTER Slope 6-48 dB on LP/HP (6 and 18 dB are the 1-pole filters) and the ladders' "24 fixed"; OSC Fine on all three
+- Mod slider and knob vi move the cutoff up to an octave (CUTOFF MOD on); Osc 2 level from the panel only now
+- LFO rate default 6.03 Hz on a fresh template; header "REDUCE POLYPHONY" when the Osmose asks
+- Mod To CUTOFF: slider opens the filter fully (about x10); Mod To ENV AMT: slider scales the filter envelope, Env Amt still works
+- OSC Stack 2+ with UNISON off switches UNISON on and stacks; Send Template brings every control back to its default
+

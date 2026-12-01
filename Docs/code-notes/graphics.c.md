@@ -84,3 +84,17 @@ An On button sets a flag that the loop takes: if the edit buffer holds our layou
 `subtractive_change_layout()` against the last configuration reply, then the same checking as a template;
 otherwise a whole template. Measured on the Osmose, default blocks to Osc 3 on and Unison off: about 1.5 s of
 silence, where a whole template cost 20 s and more.
+
+## 14. The DSP readout
+
+The header ends with the instrument's processing usage per DSP, from the heartbeat (subtractive.c notes §52),
+red at 92% or more: past 100% the instrument drops voices. The heartbeat reading misses peaks - with a ladder filter
+the Osmose said "Reduce Polyphony" (Task 10) 67 times in 10 s while reporting DSP 1 at 60% - so each Task 10 also
+shows "REDUCE POLYPHONY" in red for 3 s.
+
+## 15. Fresh template
+
+`osmoser_send_fresh_template()` is what the menu and the replace confirmation call: the panel to its defaults, then
+`osmoser_send_template()`. The layout-change path calls the plain one, which keeps the panel's values. See
+subtractive.c notes §60.
+

@@ -34,7 +34,8 @@
 #define COUNT(a)    (sizeof(a) / sizeof((a)[0]))
 
 static bool structural(uint32_t id);
-static void paced_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t value, double pauseMs);              // notes §27
+static void paced_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t value, double pauseMs);
+static int index_of(const uint8_t * ids, uint32_t count, uint8_t id);              // notes §27
 static void structural_pokes(tHakenMessage * m);
 
 // notes §1: which bank, formula and macro each part of the layout uses
@@ -201,13 +202,16 @@ static bool          gLaidOut = false;
 #define FORM_LFO_PW               (gForm[R_LFO_PW])          // U': SG5 x m32, into C and D
 
 // notes §25: i..vi are the Osmose's own knobs
-#define MACRO_CUTOFF              (1) // i: cube root of cutoff / 10 kHz
-#define MACRO_RESONANCE           (2) // ii
-#define MACRO_FLT_AMOUNT          (3) // iii: the filter envelope's amount
-#define MACRO_AMP_RELEASE         (4) // iv: blends the amp release's persistence 0..100, notes §40
-#define MACRO_OSC1_LEVEL          (5) // v
-#define MACRO_OSC2_LEVEL          (6) // vi
-#define MACRO_OSC1_SHAPE          (7) // m7
+#define MACRO_CUTOFF              (1)  // i: cube root of cutoff / 10 kHz
+#define MACRO_RESONANCE           (2)  // ii
+#define MACRO_FLT_AMOUNT          (3)  // iii: the filter envelope's amount
+#define MACRO_AMP_RELEASE         (4)  // iv: blends the amp release's persistence 0..100, notes §40
+#define MACRO_OSC1_LEVEL          (5)  // v
+#define MACRO_OSC2_LEVEL          (11) // notes §56: panel only - vi is the mod slider's
+#define MACRO_MOD                 (6)  // vi: Mod, the cutoff offset the Osmose's mod slider can drive
+#define MAT_POKE_PEDAL2           (53) // idPedal2: the controller pedal 2 / the mod slider drives
+#define CC_MACRO_VI               (17) // notes §56: macro vi's cc
+#define MACRO_OSC1_SHAPE          (7)  // m7
 #define MACRO_OSC2_SHAPE          (8)
 #define MACRO_NOISE_LEVEL         (9)
 #define MACRO_AMP_ATTACK          (13) // a rate over RATE_MAX_HZ
@@ -234,7 +238,6 @@ static bool          gLaidOut = false;
 #define MACRO_OSC3_SHAPE          (37)
 #define MACRO_OSC3_LEVEL          (38)
 #define MACRO_F2_CUTOFF           (39) // 2^offset / 8, offset -3..+3 octaves from filter 1
-#define MACRO_MOD_SLIDER          (10) // notes §50: the Osmose's mod slider (Pedal2 -> cc43), -1..+1
 #define MACRO_LAYOUT              (48) // notes §44: the block mask + 1, as a word over 0x2000
 #define MACRO_OSC1_RATIO          (21) // 2^(transpose/12) / 4
 #define MACRO_OSC2_RATIO          (22)
@@ -250,8 +253,8 @@ static bool          gLaidOut = false;
 #define VIB_DEPTH_HEIGHT          (6)    // +-0.06 at full depth, about a semitone
 #define CUTOFF_MOD_MAX            (3.0)  // x(1 + 3) at full: two octaves
 #define GLIDE_INTERP_MIN          (40)   // the instrument's default interpolation, notes §32
-#define DELAY_TIME_SEL            (5)    // notes §33: 50 ms x 2^5
-#define DELAY_MAX_S               (1.6)
+#define DELAY_TIME_SEL            (4)    // notes §33, §51: 50 ms x 2^4; 1.6 s starved the voices
+#define DELAY_MAX_S               (0.8)
 #define DELAY_MIN_S               (0.01)
 #define DELAY_FEEDBACK_HEIGHT     (95)   // 0.95 at most
 #define QUARTER_AT_120_S          (0.5)
@@ -272,8 +275,6 @@ static bool          gLaidOut = false;
 #define TEMPLATE_CELL_PAUSE_MS    (30.0)
 #define BANK_PAUSE_MS             (2000.0) // notes §27: the bank types reallocate the delay memory
 #define MAT_POKE_POLY             (39)
-#define MAT_POKE_PEDAL2           (53)     // idPedal2: the cc pedal 2 and the mod slider send
-#define CC_MOD_SLIDER             (43)     // m10's cc
 #define MAT_POKE_MONO_FUNC        (46)
 #define MAT_POKE_EXPANDABLE       (11)     // idOkExpPoly
 #define DEFAULT_POLYPHONY         (4)
@@ -290,7 +291,7 @@ static bool          gLaidOut = false;
 #define OCTAVE_STEPS              (4)       // -2..+2
 #define SEMI_STEPS                (24)      // -12..+12
 #define PW_MAX                    (0.9)     // WaveBank duty: 0 is a square, 1 silent (User's Guide 6.8)
-#define SLOPE_STEPS               (3)       // OscFilOpt 0..3: cascade x1..x4
+#define SLOPE_STEPS               (5)       // notes §54: 6, 12, 18, 24, 36, 48 dB
 
 // Formula pokes (HakenMidi.h s_Form_Poke ids)
 enum {
@@ -327,6 +328,8 @@ enum {
     kIdHEndY     = 54,
     kIdTransY    = 55,
     kIdHBegZ     = 60,
+    kIdZMacr     = 29,
+    kIdYMacr     = 28,
     kIdHEndZ     = 61,
     kIdBlend     = 39,
     kIdBlMacForm = 68,
@@ -379,13 +382,12 @@ enum {
 static const char *const   kOscTypes[]           = {"SAW", "SQUARE", "TRIANGLE", "LECAINE"};
 static const char *const   kOctaves[]            = {"-2", "-1", "0", "+1", "+2"};
 static const char *const   kVoices[]             = {"1", "2", "3", "4", "5"};
-static const char *const   kFilterTypes[]        = {"LP", "HP", "BP", "NOTCH", "LP SHELF", "HP SHELF", "LP 1-POLE", "HP 1-POLE", "LADDER", "DIODE LADDER"};
+static const char *const   kFilterTypes[]        = {"LP", "HP", "BP", "NOTCH", "LP SHELF", "HP SHELF", "LADDER", "DIODE LADDER"};
 static const uint8_t       kFilterIds[]          = {
-    kHakenFilLowPass, kHakenFilHighPass, kHakenFilBandPass, kHakenFilNotch, kHakenFilLowShelf, kHakenFilHighShelf, kHakenFilLowPass1, kHakenFilHighPass1
+    kHakenFilLowPass, kHakenFilHighPass, kHakenFilBandPass, kHakenFilNotch, kHakenFilLowShelf, kHakenFilHighShelf
 };
-#define FILTER_ONE_POLE    (6) // kFilterTypes' index of LP 1-POLE; HP 1-POLE follows
-#define FILTER_LADDER      (8) // LADDER; DIODE LADDER follows
-static const char *const   kSlopes[]             = {"x1", "x2", "x3", "x4"};
+#define FILTER_LADDER    (6)   // LADDER; DIODE LADDER follows
+static const char *const   kSlopes[]             = {"6 dB", "12 dB", "18 dB", "24 dB", "36 dB", "48 dB"};   // notes §54
 
 static const char *const   kOffOn[]              = {"OFF", "ON"};
 
@@ -393,7 +395,8 @@ static const tPanelControl kOsc1[]               = {
     {kSubOsc1Type,   "Wave",   ePanelChoice, COUNT(kOscTypes) - 1, kOscTypes, 0.0},
     {kSubOsc1Shape,  "PW",     ePanelDial,                    100, NULL,      0.0},
     {kSubOsc1Octave, "Octave", ePanelChoice, OCTAVE_STEPS,         kOctaves,  0.5},
-    {kSubOsc1Voices, "Voices", ePanelChoice, VOICES_MAX - 1,       kVoices,   0.0},
+    {kSubOsc1Fine,   "Fine",   ePanelDial,                    100, NULL,      0.5},
+    {kSubOsc1Voices, "Stack",  ePanelChoice, VOICES_MAX - 1,       kVoices,   0.0},
 };
 
 static const tPanelControl kOsc2[]               = {
@@ -402,7 +405,8 @@ static const tPanelControl kOsc2[]               = {
     {kSubOsc2Shape,  "PW",     ePanelDial,                    100, NULL,      0.0},
     {kSubOsc2Octave, "Octave", ePanelChoice, OCTAVE_STEPS,         kOctaves,  0.5},
     {kSubOsc2Semi,   "Semi",   ePanelDial,   SEMI_STEPS,           NULL,      0.5},
-    {kSubOsc2Voices, "Voices", ePanelChoice, VOICES_MAX - 1,       kVoices,   0.0},
+    {kSubOsc2Fine,   "Fine",   ePanelDial,                    100, NULL,      0.5},
+    {kSubOsc2Voices, "Stack",  ePanelChoice, VOICES_MAX - 1,       kVoices,   0.0},
 };
 
 static const char *const   kOsc3Types[]          = {"DSF", "INT DSF", "PWM"};   // notes §45
@@ -414,6 +418,7 @@ static const tPanelControl kOsc3[]               = {
     {kSubOsc3Shape,  "Shape",  ePanelDial,                     100, NULL,        0.8},
     {kSubOsc3Octave, "Octave", ePanelChoice, OCTAVE_STEPS,          kOctaves,   0.25},
     {kSubOsc3Semi,   "Semi",   ePanelDial,   SEMI_STEPS,            NULL,        0.5},
+    {kSubOsc3Fine,   "Fine",   ePanelDial,                     100, NULL,        0.5},
 };
 
 static const tPanelControl kUnison[]             = {
@@ -428,12 +433,16 @@ static const tPanelControl kMixer[]              = {
     {kSubMixNoise, "Noise", ePanelDial, 100, NULL, 0.0},
 };
 
+static const char *const   kModTargets[]         = {"CUTOFF", "ENV AMT"};   // notes §58
+
 static const tPanelControl kFilter[]             = {
     {kSubFilterType,      "Type",      ePanelChoice, COUNT(kFilterTypes) - 1, kFilterTypes,       0.0},
-    {kSubFilterSlope,     "Slope",     ePanelChoice, SLOPE_STEPS,             kSlopes,      1.0 / 3.0},
+    {kSubFilterSlope,     "Slope",     ePanelChoice, SLOPE_STEPS,             kSlopes,      3.0 / 5.0},
     {kSubFilterCutoff,    "Cutoff",    ePanelDial,                      1000, NULL,              0.75},
     {kSubFilterResonance, "Resonance", ePanelDial,                       100, NULL,               0.2},
     {kSubFltAmount,       "Env Amt",   ePanelDial,                       100, NULL,               0.0}, // also on ENV
+    {kSubModCutoff,       "Mod (vi)",  ePanelDial,                       100, NULL,               0.0}, // notes §56, §58: knob vi / the mod slider
+    {kSubModTarget,       "Mod To",    ePanelChoice,                       1, kModTargets,        0.0},
 };
 
 // notes §47
@@ -443,7 +452,7 @@ static const tPanelControl kFilter2[]            = {
     {kSubFilter2On,      "On",      ePanelChoice,                       1, kOffOn,                                   0.0},
     {kSubFilter2Routing, "Routing", ePanelChoice,                       1, kF2Routings,                              1.0},
     {kSubFilter2Type,    "Type",    ePanelChoice, COUNT(kFilterTypes) - 1, kFilterTypes, 1.0 / (COUNT(kFilterTypes) - 1)},
-    {kSubFilter2Slope,   "Slope",   ePanelChoice, SLOPE_STEPS,             kSlopes,                                  0.0},
+    {kSubFilter2Slope,   "Slope",   ePanelChoice, SLOPE_STEPS,             kSlopes,                            1.0 / 5.0},
     {kSubFilter2Cutoff,  "Cutoff",  ePanelDial,                       120, NULL,                                     0.5},
 };
 
@@ -455,8 +464,8 @@ static const uint8_t       kMonoFuncIds[]        = {3, 4, 5}; // MonoLegatoT, Mo
 #define MONO_LOUDEST    (3)  // + 3: MonoLegatoTZ.. - the deepest key's Z, notes §43
 static const char *const   kMonoPriorities[]     = {"LAST", "LOUDEST"};
 // notes §42
-static const char *const   kPolyphonies[]        = {"2", "3", "4", "6", "8", "12"};
-static const uint8_t       kPolyphonyIds[]       = {2, 3, 4, 6, 8, 12};
+static const char *const   kPolyphonies[]        = {"2", "3", "4", "6", "8"};   // notes §51: 8 measured whole
+static const uint8_t       kPolyphonyIds[]       = {2, 3, 4, 6, 8};
 
 static const tPanelControl kPlay[]               = {
     {kSubPlayMode,     "Mode",     ePanelChoice, COUNT(kPlayModes) - 1,   kPlayModes,            0.0},
@@ -470,13 +479,13 @@ static const char *const   kLfoShapes[]          = {"SINE", "SQUARE"};
 static const uint8_t       kLfoShapeIds[]        = {SHAPE_SINE, SHAPE_SQUARE};
 
 static const tPanelControl kVibrato[]            = {
-    {kSubLfoOn,         "On",         ePanelChoice,   1, kOffOn,     1.0},
-    {kSubVibRate,       "Rate",       ePanelDial,   100, NULL,       0.6},
-    {kSubLfoShape,      "Shape",      ePanelChoice,   1, kLfoShapes, 0.0},
-    {kSubVibDepth,      "Vibrato",    ePanelDial,   100, NULL,       0.0},
-    {kSubVibAftertouch, "Aftertouch", ePanelDial,   100, NULL,       0.2},
-    {kSubLfoCutoff,     "Cutoff",     ePanelDial,   100, NULL,       0.0},
-    {kSubLfoPw,         "PW",         ePanelDial,   100, NULL,       0.0},
+    {kSubLfoOn,         "On",         ePanelChoice,   1, kOffOn,      1.0},
+    {kSubVibRate,       "Rate",       ePanelDial,   100, NULL,       0.89},   // 6.03 Hz (owner),
+    {kSubLfoShape,      "Shape",      ePanelChoice,   1, kLfoShapes,  0.0},
+    {kSubVibDepth,      "Vibrato",    ePanelDial,   100, NULL,        0.0},
+    {kSubVibAftertouch, "Aftertouch", ePanelDial,   100, NULL,        0.2},
+    {kSubLfoCutoff,     "Cutoff",     ePanelDial,   100, NULL,        0.0},
+    {kSubLfoPw,         "PW",         ePanelDial,   100, NULL,        0.0},
 };
 
 static const tPanelControl kFilterMod[]          = {
@@ -487,11 +496,11 @@ static const tPanelControl kFilterMod[]          = {
 };
 
 // notes §33: note values in quarter notes; OFF is free time
-static const char *const   kDelaySyncs[]         = {"OFF", "1/16", "1/8T", "1/8", "1/8.", "1/4T", "1/4", "1/4.", "1/2"};
-static const double        kDelayBeats[]         = {0.0, 0.25, 1.0 / 3.0, 0.5, 0.75, 2.0 / 3.0, 1.0, 1.5, 2.0};
+static const char *const   kDelaySyncs[]         = {"OFF", "1/16", "1/8T", "1/8", "1/8.", "1/4T", "1/4", "1/4."};   // 1/2 would pass 0.8 s below 150 BPM
+static const double        kDelayBeats[]         = {0.0, 0.25, 1.0 / 3.0, 0.5, 0.75, 2.0 / 3.0, 1.0, 1.5};
 
 static const tPanelControl kDelay[]              = {
-    {kSubDelayOn,       "On",       ePanelChoice,                      1, kOffOn,      1.0},
+    {kSubDelayOn,       "On",       ePanelChoice,                      1, kOffOn,      0.0},   // notes §52: off by default - the owner uses external effects,
     {kSubDelaySync,     "Sync",     ePanelChoice, COUNT(kDelaySyncs) - 1, kDelaySyncs, 0.0},
     {kSubDelayTime,     "Time",     ePanelDial,                     1000, NULL,        0.8},
     {kSubDelayFeedback, "Feedback", ePanelDial,                      100, NULL,        0.3},
@@ -507,6 +516,7 @@ static const uint8_t       kReverbDialCc[]       = {20, 21, 22, 23, 95, 96};
 static const uint32_t      kReverbDialId[]       = {kSubReverbDiffuse, kSubReverbDamping, kSubReverbDarkness, kSubReverbDecay, kSubReverbPreDelay, kSubReverbHpf};
 
 static const tPanelControl kReverb[]             = {
+    {kSubReverbOn,       "On",        ePanelChoice,   1, kOffOn,                0.0}, // notes §52: the recirculator switched off (idNoRecirc)
     {kSubReverbType,     "Type",      ePanelChoice,   1, kReverbTypes,          0.0},
     {kSubReverbDecay,    "Decay",     ePanelDial,   127, NULL,         76.0 / 127.0},
     {kSubReverbDamping,  "Damping",   ePanelDial,   127, NULL,         47.0 / 127.0},
@@ -567,8 +577,14 @@ static const tPanelSection kFilterSections[]     = {
     {"FILTER 2", {0.90, 0.55, 0.20}, kFilter2, COUNT(kFilter2)},
 };
 
+// notes §53: how deep the key must go for full level, and the curve on the way
+static const char *const   kTouchCurves[]        = {"SOFT", "LINEAR", "HARD"};
+static const uint8_t       kTouchCurveIds[]      = {2, 0, 3};   // yzSquared, yzLinear, yzSqRoot
+
 static const tPanelControl kTouch[]              = {
-    {kSubTouchLevel, "Level", ePanelDial, 100, NULL, 1.0},
+    {kSubTouchLevel,       "Level",       ePanelDial,   100, NULL,         1.0},
+    {kSubTouchSensitivity, "Sensitivity", ePanelDial,     9, NULL,         0.0},
+    {kSubTouchCurve,       "Curve",       ePanelChoice,   2, kTouchCurves, 0.0},
 };
 
 static const tPanelSection kEnvSections[]        = {
@@ -612,15 +628,20 @@ static double cutoff_macro(double normalized) {
     return cbrt(cutoff_hz(normalized) / CUTOFF_MAX_HZ);
 }
 
-static int32_t osc_transpose(uint32_t id) {
+// notes §55: an oscillator's transpose in semitones - octave, semitones and fine tune (+-50 cents)
+static double fine_semitones(uint32_t fineId) {
+    return panel_value(fineId) - 0.5;
+}
+
+static double osc_transpose(uint32_t id) {
     if (id == kSubOsc3Octave) {
-        return (12 * (step(panel_value(kSubOsc3Octave), OCTAVE_STEPS) - 2)) + (step(panel_value(kSubOsc3Semi), SEMI_STEPS) - 12);
+        return (12 * (step(panel_value(kSubOsc3Octave), OCTAVE_STEPS) - 2)) + (step(panel_value(kSubOsc3Semi), SEMI_STEPS) - 12) + fine_semitones(kSubOsc3Fine);
     }
 
     if (id == kSubOsc1Octave) {
-        return 12 * (step(panel_value(kSubOsc1Octave), OCTAVE_STEPS) - 2);
+        return (12 * (step(panel_value(kSubOsc1Octave), OCTAVE_STEPS) - 2)) + fine_semitones(kSubOsc1Fine);
     }
-    return (12 * (step(panel_value(kSubOsc2Octave), OCTAVE_STEPS) - 2)) + (step(panel_value(kSubOsc2Semi), SEMI_STEPS) - 12);
+    return (12 * (step(panel_value(kSubOsc2Octave), OCTAVE_STEPS) - 2)) + (step(panel_value(kSubOsc2Semi), SEMI_STEPS) - 12) + fine_semitones(kSubOsc2Fine);
 }
 
 // notes §4: X in kHz, tracking the key one to one, its zero point moved to transpose
@@ -643,7 +664,7 @@ static void pitch_formula(tHakenMessage * m, uint8_t formula, uint32_t ratioMacr
 }
 
 // the ratio macro: 2^(semitones/12) / 4, so -2..+2 octaves fit a macro's 0..1
-static double ratio_macro(int32_t semitones) {
+static double ratio_macro(double semitones) {
     return pow(2.0, semitones / 12.0) / 4.0;
 }
 
@@ -677,10 +698,25 @@ static void scaled_formula(tHakenMessage * m, uint8_t formula, tScaledFormula f)
 }
 
 // notes §2: 10 kHz x i^3, plus the filter envelope (formula S, already in kHz)
+// notes §58: W (a macro-scaled height) + Z, Z being macro vi (ZMacr replaces the key's depth with the macro)
+static void cutoff_part(tHakenMessage * m, uint8_t formula, uint8_t multW, uint8_t multZ, uint8_t ancOp, uint8_t ancVal, uint8_t ancOp2, uint8_t ancVal2) {
+    bool             mod     = step(panel_value(kSubModTarget), 1) == 0;   // notes §58: Mod to the cutoff
+    const tHakenPoke pokes[] = {
+        {kIdFormOp,                              0}, {kIdSgW,                0}, {kIdMultW,  multW }, {kIdScaleW,  SCALE_MACRO}, {kIdSWMacr, HAKEN_MACRO_SELECT(MACRO_CUTOFF)},
+        {kIdNegW,                                0}, {kIdHeightW, HEIGHT_ONE  }, {kIdVBegX,       0}, {kIdVEndX,             0},
+        {kIdZMacr,  (uint8_t)(mod ? MACRO_MOD : 0)}, {kIdTransZ,  TRANS_LINEAR}, {kIdMultZ,  multZ }, {kIdNegBegZ,           0}, {kIdVBegZ,                                 0},{kIdNegEndZ, 0}, {kIdVEndZ, (uint8_t)(mod ? HEIGHT_ONE : 0)},
+        {kIdHBegZ,                               0}, {kIdHEndZ,             12},
+        {kIdAncOp,  ancOp                         }, {kIdAncVal,  ancVal      }, {kIdAncOp2, ancOp2}, {kIdAncVal2, ancVal2    },
+    };
+
+    haken_formula(m, formula, pokes, COUNT(pokes));
+}
+
+// notes §2, §58: 10 x i x (i + Mod)^2 kHz (x key tracking), plus the filter envelope (formula S, already in kHz):
+// F' = (i + Mod) x i x KT, G = (10 i + 10 Mod) x F' + S
 static void cutoff_formulas(tHakenMessage * m) {
-    scaled_formula(m, FORM_CUTOFF_SQUARED, (tScaledFormula){MULT_1, 0, HEIGHT_ONE, MACRO_CUTOFF, ANC_MUL, ANC_MACRO(MACRO_CUTOFF), OPT_MUL(FORM_KEY_TRACK)});
-    scaled_formula(m, FORM_CUTOFF, (tScaledFormula){MULT_10, 0, HEIGHT_ONE, MACRO_CUTOFF,
-                                                    ANC_MUL, ANC_FORMULA(FORM_CUTOFF_SQUARED), ANC_ADD, ANC_FORMULA(FORM_FLT_ENV)});
+    cutoff_part(m, FORM_CUTOFF_SQUARED, MULT_1, MULT_1, ANC_MUL, ANC_MACRO(MACRO_CUTOFF), OPT_MUL(FORM_KEY_TRACK));
+    cutoff_part(m, FORM_CUTOFF, MULT_10, MULT_10, ANC_MUL, ANC_FORMULA(FORM_CUTOFF_SQUARED), ANC_ADD, ANC_FORMULA(FORM_FLT_ENV));
 }
 
 // notes §3: bandwidth 1 - 0.99 x ii, so turning the knob up narrows it
@@ -709,7 +745,7 @@ static void detune_formulas(tHakenMessage * m) {
 static void touch_formula(tHakenMessage * m, uint8_t formula, uint32_t macro, bool useZ) {
     const tHakenPoke pokes[] = {
         {kIdAncOp,  (uint8_t)((useZ || (FORM_LFO_CUTOFF != 0)) ? ANC_ADD : ANC_MUL)}, {kIdAncVal,  (uint8_t)(useZ ? ANC_FORMULA(FORM_Y_CUTOFF) : ((FORM_LFO_CUTOFF != 0) ? ANC_FORMULA(FORM_LFO_CUTOFF) : ANC_ONE))}, // notes §36, §39
-        {kIdAncOp2, ANC_ADD                                                        }, {kIdAncVal2, (uint8_t)(useZ ? ANC_TWO : ANC_MACRO(MACRO_MOD_SLIDER))                                                         }, // notes §50: the slider, and 2 = 1 + its resting -1
+        {kIdAncOp2, (uint8_t)(useZ ? ANC_ADD : ANC_MUL)                            }, {kIdAncVal2, ANC_ONE                                                                                                         }, // L': + 1; K': x 1
         {kIdFormOp, FORM_W_TIMES_SUM                                               }, {kIdSgW,                                                                                                                    0}, {kIdMultW, MULT_10}, {kIdHeightW, (uint8_t)lround(CUTOFF_MOD_MAX * 10.0)},
         {kIdScaleW, SCALE_MACRO                                                    }, {kIdSWMacr,  HAKEN_MACRO_SELECT(macro)                                                                                       },
         {kIdVBegX,                                                                0}, {kIdVEndX,                                                                                                                  0},
@@ -835,6 +871,7 @@ typedef struct {
     uint8_t height;                     // 0 means 1.00 (HEIGHT_ONE)
     uint8_t persist;                    // persistence: the release, on the attack formulas
     uint8_t blendMacro;                 // notes §40: 0, or the macro blending persistence 0 -> 100
+    uint8_t modInputs;                  // notes §58: W x (Y + Z), Y and Z the Env Amt and Mod macros
 } tEnvFormula;
 
 static uint8_t env_height(uint8_t height) {
@@ -857,7 +894,25 @@ static void env_formula(tHakenMessage * m, uint8_t formula, tEnvFormula f) {
         {kIdInterp2,                                                          0},
     };
 
-    haken_formula(m, formula, pokes, COUNT(pokes));
+    tHakenPoke       all[COUNT(pokes) + 20];
+    uint32_t         n       = 0;
+
+    for (uint32_t i = 0; i < COUNT(pokes); i++) {
+        all[n++] = pokes[i];
+    }
+
+    if (f.modInputs) {
+        const tHakenPoke mod[] = {
+            {kIdFormOp, FORM_W_TIMES_SUM}, {kIdYMacr, MACRO_FLT_AMOUNT}, {kIdTransY, TRANS_LINEAR}, {kIdMultY,  MULT_1      }, {kIdHBegY,      0}, {kIdHEndY, 12},
+            {kIdVBegY,                 0}, {kIdVEndY, HEIGHT_ONE      }, {kIdZMacr,  MACRO_MOD   }, {kIdTransZ, TRANS_LINEAR}, {kIdMultZ, MULT_1}, {kIdHBegZ,  0},{kIdHEndZ, 12},
+            {kIdVBegZ,                 0}, {kIdVEndZ, HEIGHT_ONE      },
+        };
+
+        for (uint32_t i = 0; i < COUNT(mod); i++) {   // later overrides win in haken_formula()
+            all[n++] = mod[i];
+        }
+    }
+    haken_formula(m, formula, all, n);
 }
 
 #define ANC_NONE    ANC_MUL, 3                  // multiply by 1.0: the base record's identity
@@ -867,13 +922,23 @@ static uint8_t touch_floor(double touch) {
     return (uint8_t)lround((1.0 - touch) * 100.0);
 }
 
+// notes §53: Z reaches full at HEndZ twelfths of its range - 12 (the aftertouch point) down to 3
+static uint8_t touch_end(void) {
+    return (uint8_t)(12 - step(panel_value(kSubTouchSensitivity), 9));
+}
+
+static uint8_t touch_curve(void) {
+    return kTouchCurveIds[step(panel_value(kSubTouchCurve), 2)];
+}
+
 static void amp_gate_formula(tHakenMessage * m) {
     const tHakenPoke pokes[] = {
-        {kIdFormOp,  FORM_W_TIMES_SUM}, {kIdSgW,     SG_GATED  }, {kIdMultW,   MULT_1}, {kIdHeightW, HEIGHT_ONE                              }, {kIdScaleW, 0},
-        {kIdVBegX,                  0}, {kIdVEndX,            0},
-        {kIdTransZ,  TRANS_SQUARED   }, {kIdMultZ,   MULT_1    }, {kIdNegBegZ,      0}, {kIdVBegZ,   touch_floor(panel_value(kSubTouchLevel))},
-        {kIdNegEndZ,                0}, {kIdVEndZ,   HEIGHT_ONE},
-        {kIdInterp,  GATE_INTERP     }, {kIdPersist,          0},
+        {kIdFormOp,  FORM_W_TIMES_SUM}, {kIdSgW,     SG_GATED   }, {kIdMultW,   MULT_1}, {kIdHeightW, HEIGHT_ONE                              }, {kIdScaleW, 0},
+        {kIdVBegX,                  0}, {kIdVEndX,             0},
+        {kIdTransZ,  touch_curve()   }, {kIdMultZ,   MULT_1     }, {kIdNegBegZ,      0}, {kIdVBegZ,   touch_floor(panel_value(kSubTouchLevel))},
+        {kIdHBegZ,                  0}, {kIdHEndZ,   touch_end()},
+        {kIdNegEndZ,                0}, {kIdVEndZ,   HEIGHT_ONE },
+        {kIdInterp,  GATE_INTERP     }, {kIdPersist,           0},
     };
 
     haken_formula(m, FORM_AMP_GATE, pokes, COUNT(pokes));
@@ -881,6 +946,20 @@ static void amp_gate_formula(tHakenMessage * m) {
 
 static uint8_t curve_shape(uint32_t id) {
     return kCurveIds[step(panel_value(id), COUNT(kCurveIds) - 1)];
+}
+
+static bool mod_to_env(void) {
+    return step(panel_value(kSubModTarget), 1) == 1;
+}
+
+// notes §10, §58: the filter envelope's attack x gate x amount - the amount Env Amt, or Env Amt + Mod
+static void flt_attack_formula(tHakenMessage * m) {
+    const uint8_t sg3 = SG_FIRST + SG_FLT_ATTACK - 1;
+    bool          env = mod_to_env();
+
+    env_formula(m, FORM_FLT_ATTACK, (tEnvFormula){sg3, curve_shape(kSubFltCurve), MULT_10, ANC_MUL, ANC_FORMULA(FORM_FLT_GATE),
+                                                  ANC_MUL, (uint8_t)(env ? ANC_ONE : ANC_MACRO(MACRO_FLT_AMOUNT)), 0, 0, 0, 0, MACRO_FLT_RELEASE,
+                                                  (uint8_t)(env ? 1 : 0)});
 }
 
 static void envelope_formulas(tHakenMessage * m) {
@@ -905,7 +984,7 @@ static void envelope_formulas(tHakenMessage * m) {
     env_formula(m, FORM_FLT_ENDED, (tEnvFormula){sg3, SHAPE_PULSE_END, MULT_1, ANC_NONE, ANC_NONE, 0});
     env_formula(m, FORM_FLT_DECAY_START, (tEnvFormula){sg3, SHAPE_RAMP_UP, MULT_1, ANC_SUB, ANC_HALF, ANC_ADD, ANC_FORMULA(FORM_FLT_ENDED), 0, 0, HEIGHT_HALF});
     // notes §10: the amount (macro iii) multiplies the attack, so the sustain macro stands alone
-    env_formula(m, FORM_FLT_ATTACK, (tEnvFormula){sg3, curve_shape(kSubFltCurve), MULT_10, ANC_MUL, ANC_FORMULA(FORM_FLT_GATE), ANC_MUL, ANC_MACRO(MACRO_FLT_AMOUNT), 0, 0, 0, 0, MACRO_FLT_RELEASE});
+    flt_attack_formula(m);
     env_formula(m, FORM_FLT_ENV, (tEnvFormula){sg4, curve_shape(kSubFltCurve), MULT_1, ANC_ADD, ANC_ONE, ANC_MUL, ANC_FORMULA(FORM_FLT_ATTACK),
                                                MACRO_FLT_DECAY_DEPTH, 1, HEIGHT_MINUS_ONE});
 }
@@ -1050,6 +1129,7 @@ static uint32_t panel_mask(void) {
 // the blocks a control belongs to: shown "off" while any of them is
 static uint32_t control_blocks(uint32_t id) {
     switch (id) {
+        case kSubOsc2Fine:
         case kSubOsc2Type:
         case kSubOsc2Shape:
         case kSubOsc2Octave:
@@ -1058,7 +1138,7 @@ static uint32_t control_blocks(uint32_t id) {
             return kBlockOsc2;
 
         case kSubOsc2Voices:
-            return kBlockOsc2 | kBlockUnison;
+            return kBlockOsc2;
 
         case kSubFilter2Routing:
         case kSubFilter2Type:
@@ -1066,6 +1146,7 @@ static uint32_t control_blocks(uint32_t id) {
         case kSubFilter2Cutoff:
             return kBlockFilter2;
 
+        case kSubOsc3Fine:
         case kSubOsc3Type:
         case kSubOsc3Shape:
         case kSubOsc3Octave:
@@ -1074,7 +1155,6 @@ static uint32_t control_blocks(uint32_t id) {
             return kBlockOsc3;
 
         case kSubDetune:
-        case kSubOsc1Voices:
             return kBlockUnison;
 
         case kSubVibRate:
@@ -1191,13 +1271,59 @@ static void filter_env_depths(tHakenMessage * m) {
     haken_macro(m, MACRO_FLT_AMOUNT, panel_value(kSubFltAmount));
 }
 
-// notes §26: the ladder's OscFilOpt is its variant, every other filter's the cascade
+// notes §54: Type and Slope to OscFilTyp and OscFilOpt - LP and HP at 6 and 18 dB are the 1-pole filters
+// (cascaded x1, x3), the rest 2-pole cascades; BP, notch and shelves have only 2-pole steps, 6 and 18 rounding up
+static void filter_pokes_for(uint32_t typeId, uint32_t slopeId, uint8_t * typ, uint8_t * opt) {
+    static const uint8_t kOnePole[SLOPE_STEPS + 1] = {1, 0, 1, 0, 0, 0};
+    static const uint8_t kOptLP[SLOPE_STEPS + 1]   = {0, 0, 2, 1, 2, 3};
+    static const uint8_t kOpt2[SLOPE_STEPS + 1]    = {0, 0, 1, 1, 2, 3};
+    int32_t              type                      = step(panel_value(typeId), COUNT(kFilterTypes) - 1);
+    int32_t              slope                     = step(panel_value(slopeId), SLOPE_STEPS);
+
+    if (type >= FILTER_LADDER) {
+        *typ = kHakenFilLadder;
+        *opt = (uint8_t)(type - FILTER_LADDER);
+    } else if ((type <= 1) && kOnePole[slope]) {
+        *typ = (type == 0) ? (uint8_t)kHakenFilLowPass1 : (uint8_t)kHakenFilHighPass1;
+        *opt = kOptLP[slope];
+    } else {
+        *typ = kFilterIds[type];
+        *opt = (type <= 1) ? kOptLP[slope] : kOpt2[slope];
+    }
+}
+
+// the reverse, for a read-back; false if the type is not one the panel offers
+static bool filter_choices_for(uint8_t typ, uint8_t opt, int * type, int * slope) {
+    static const int kFrom1[4] = {0, 1, 2, 3};   // 1-pole x1..x4: 6, 12, 18, 24 dB
+    static const int kFrom2[4] = {1, 3, 4, 5};   // 2-pole x1..x4: 12, 24, 36, 48 dB
+
+    *slope = -1;
+
+    if (typ == kHakenFilLadder) {
+        *type = FILTER_LADDER + ((opt != 0) ? 1 : 0);
+        return opt <= 1;
+    }
+
+    if ((typ == kHakenFilLowPass1) || (typ == kHakenFilHighPass1)) {
+        *type  = (typ == kHakenFilLowPass1) ? 0 : 1;
+        *slope = kFrom1[opt & 3];
+        return opt <= 3;
+    }
+    *type  = index_of(kFilterIds, COUNT(kFilterIds), typ);
+
+    if (*type >= 0) {
+        *slope = kFrom2[opt & 3];
+    }
+    return (*type >= 0) && (opt <= 3);
+}
+
 static void filter_type(tHakenMessage * m) {
-    int32_t    type    = step(panel_value(kSubFilterType), COUNT(kFilterTypes) - 1);
-    bool       ladder  = type >= FILTER_LADDER;
+    uint8_t    typ, opt;
+
+    filter_pokes_for(kSubFilterType, kSubFilterSlope, &typ, &opt);
+
     tHakenPoke pokes[] = {
-        {(uint8_t)HAKEN_MAT_POKE_OSCFIL_TYPE(BANK_FILTER), ladder ? (uint8_t)kHakenFilLadder : kFilterIds[type]},
-        {(uint8_t)HAKEN_MAT_POKE_OSCFIL_OPT(BANK_FILTER),  (uint8_t)(ladder ? (type - FILTER_LADDER) : step(panel_value(kSubFilterSlope), SLOPE_STEPS))},
+        {(uint8_t)HAKEN_MAT_POKE_OSCFIL_TYPE(BANK_FILTER), typ}, {(uint8_t)HAKEN_MAT_POKE_OSCFIL_OPT(BANK_FILTER), opt},
     };
 
     haken_pokes(m, kHakenStreamMat, pokes, COUNT(pokes));
@@ -1205,11 +1331,12 @@ static void filter_type(tHakenMessage * m) {
 
 // notes §47: filter 2's type and slope, as filter 1's
 static void filter2_type(tHakenMessage * m) {
-    int32_t    type    = step(panel_value(kSubFilter2Type), COUNT(kFilterTypes) - 1);
-    bool       ladder  = type >= FILTER_LADDER;
+    uint8_t    typ, opt;
+
+    filter_pokes_for(kSubFilter2Type, kSubFilter2Slope, &typ, &opt);
+
     tHakenPoke pokes[] = {
-        {(uint8_t)HAKEN_MAT_POKE_OSCFIL_TYPE(BANK_FILTER2), ladder ? (uint8_t)kHakenFilLadder : kFilterIds[type]},
-        {(uint8_t)HAKEN_MAT_POKE_OSCFIL_OPT(BANK_FILTER2),  (uint8_t)(ladder ? (type - FILTER_LADDER) : step(panel_value(kSubFilter2Slope), SLOPE_STEPS))},
+        {(uint8_t)HAKEN_MAT_POKE_OSCFIL_TYPE(BANK_FILTER2), typ}, {(uint8_t)HAKEN_MAT_POKE_OSCFIL_OPT(BANK_FILTER2), opt},
     };
 
     haken_pokes(m, kHakenStreamMat, pokes, COUNT(pokes));
@@ -1230,11 +1357,13 @@ typedef struct {
 enum {
     kHeldPersist = 0,
     kHeldTouch,
+    kHeldTouchEnd,
+    kHeldTouchCurve,
     kHeldInterp,
     kHeldKinds
 };
 
-static const uint8_t kHeldIds[kHeldKinds] = {63, 58, 48};   // idPersist, idVBegZ, idInterp
+static const uint8_t kHeldIds[kHeldKinds] = {63, 58, 61, 62, 48};   // idPersist, idVBegZ, idHEndZ, idTransZ, idInterp
 static tHeldPoke     gHeld[HAKEN_FORMULAS][kHeldKinds];
 
 static double now_s(void) {
@@ -1269,13 +1398,11 @@ void subtractive_tick(void) {
     }
 }
 
-static uint8_t gExpandable = 1;
-
 static void play_mode(tHakenMessage * m) {
     bool             mono    = step(panel_value(kSubPlayMode), 1) == 1;
     const tHakenPoke pokes[] = {
         {MAT_POKE_POLY,       mono ? (uint8_t)1 : kPolyphonyIds[step(panel_value(kSubPolyphony), COUNT(kPolyphonyIds) - 1)]},
-        {MAT_POKE_EXPANDABLE, mono ? (uint8_t)0 : gExpandable},                                  // notes §21: else base polyphony 1 is tripled
+        {MAT_POKE_EXPANDABLE,                                                                0}, // notes §21, §51: expansion lost notes - voices on other DSPs played nothing
         {MAT_POKE_MONO_FUNC,  (uint8_t)(kMonoFuncIds[step(panel_value(kSubMonoMode),             COUNT(kMonoModes) - 1)] + (MONO_LOUDEST * step(panel_value(kSubMonoPriority), 1)))},
     };
 
@@ -1358,10 +1485,19 @@ static void control_messages(tHakenMessage * m, uint32_t id, double v) {
         case kSubKeyTrack:
             haken_macro(m, MACRO_KEY_TRACK, v);
             break;
+        case kSubModCutoff:
+            haken_macro(m, MACRO_MOD, v);
+            break;
+        case kSubModTarget:
+            cutoff_formulas(m);
+            flt_attack_formula(m);
+            break;
+        case kSubReverbOn:
         case kSubReverbType:
         {
             const tHakenPoke pokes[] = {
-                {MAT_POKE_RECI_TYPE, kReverbTypeIds[step(v, 1)]}, {MAT_POKE_NO_RECIRC, 0},
+                {MAT_POKE_RECI_TYPE, kReverbTypeIds[step(panel_value(kSubReverbType),               1)]},
+                {MAT_POKE_NO_RECIRC, (uint8_t)((step(panel_value(kSubReverbOn),       1) != 0) ? 0 : 1)},
             };
 
             haken_pokes(m, kHakenStreamMat, pokes, COUNT(pokes));
@@ -1395,14 +1531,17 @@ static void control_messages(tHakenMessage * m, uint32_t id, double v) {
             hold_poke(FORM_OSC2_PITCH, kHeldInterp, glide_interp(v));
             break;
         case kSubOsc1Octave:
+        case kSubOsc1Fine:
             haken_macro(m, MACRO_OSC1_RATIO, ratio_macro(osc_transpose(kSubOsc1Octave)));
             break;
         case kSubOsc2Octave:
         case kSubOsc2Semi:
+        case kSubOsc2Fine:
             haken_macro(m, MACRO_OSC2_RATIO, ratio_macro(osc_transpose(kSubOsc2Octave)));
             break;
         case kSubOsc3Octave:
         case kSubOsc3Semi:
+        case kSubOsc3Fine:
             haken_macro(m, MACRO_OSC3_RATIO, ratio_macro(osc_transpose(kSubOsc3Octave)));
             break;
         case kSubOsc3Shape:
@@ -1459,6 +1598,12 @@ static void control_messages(tHakenMessage * m, uint32_t id, double v) {
         case kSubTouchLevel:
             hold_poke(FORM_AMP_GATE, kHeldTouch, touch_floor(v));
             break;
+        case kSubTouchSensitivity:
+            hold_poke(FORM_AMP_GATE, kHeldTouchEnd, touch_end());
+            break;
+        case kSubTouchCurve:
+            hold_poke(FORM_AMP_GATE, kHeldTouchCurve, touch_curve());
+            break;
         case kSubPlayMode:
         case kSubMonoMode:
             play_mode(m);
@@ -1498,6 +1643,12 @@ void subtractive_changed(uint32_t id, double normalized) {
 
     ensure_laid_out();
 
+    // notes §59: a Stack of 2 or more needs the unison block - switch it on, which lays the stack out too
+    if (((id == kSubOsc1Voices) || (id == kSubOsc2Voices)) && (step(normalized, VOICES_MAX - 1) > 0) && ((gMask & kBlockUnison) == 0)) {
+        panel_set_value(kSubUnisonOn, 1.0);
+        id = kSubUnisonOn;
+    }
+
     for (uint32_t k = 0; k < COUNT(kBlockButtons); k++) {
         if (kBlockButtons[k].id == id) {   // notes §44: a block on or off is a new layout
             uint32_t needed = formulas_for(panel_mask());
@@ -1523,7 +1674,7 @@ void subtractive_changed(uint32_t id, double normalized) {
 
 // notes §25: the knobs' names (ConText: name_tag per macro, g1/g2 for v/vi), category and author, as factory presets write them
 #define SUBTRACTIVE_MACRO_NAMES \
-   "i=Cutoff_cutoff ii=Resonance_filterReso iii=EnvAmt_envAmt iv=Release_release g1=Osc1_level g2=Osc2_level\nC=CL_AN_SY_WB\nA=Osmoser"
+   "i=Cutoff_cutoff ii=Resonance_filterReso iii=EnvAmt_envAmt iv=Release_release g1=Osc1_level g2=Mod_modulation\nC=CL_AN_SY_WB\nA=Osmoser"
 
 static bool routing_cell(uint32_t i) {
     return (gCells[i].column == HAKEN_OSCFIL_IN_COLUMN(BANK_FILTER)) || (gCells[i].column == HAKEN_OSCFIL_IN_COLUMN(BANK_FILTER2))
@@ -1573,6 +1724,15 @@ static void fit_blocks(void) {
     }
 }
 
+// notes §60: the master settings the panel does not show, put to neutral so nothing of the previous sound remains
+static void neutral_master(tHakenMessage * m) {
+    static const uint8_t kOff[] = {19, 25, 85, 93};   // AudIn, RoundRate, EqMix, CoThMix (the compressor's mix)
+
+    for (uint32_t k = 0; k < COUNT(kOff); k++) {
+        haken_cc(m, kHakenCh1, kOff[k], 0);
+    }
+}
+
 // notes §6
 void subtractive_send_template(void) {
     static tHakenMessage m;
@@ -1608,14 +1768,14 @@ void subtractive_send_template(void) {
     for (uint32_t id = 0; id < kSubControlCount; id++) {
         if (  (id == kSubTouchLevel) || (id == kSubMonoMode)
            || (id == kSubFilterSlope) || (id == kSubOsc1Voices) || (id == kSubOsc2Voices) || (id == kSubGlide)
-           || (id == kSubDelaySync) || (id == kSubLfoShape) || (id == kSubPolyphony) || (id == kSubMonoPriority) || (id == kSubAmpCurve) || (id == kSubFltCurve) || control_blocks_button(id) || structural(id)) { // in a formula, or sent with another
-        } else if (id != kSubOsc2Semi) {                                                                                                                                                                           // Octave 2 sends Semi's ratio too
+           || (id == kSubDelaySync) || (id == kSubLfoShape) || (id == kSubPolyphony) || (id == kSubMonoPriority) || (id == kSubAmpCurve) || (id == kSubFltCurve) || control_blocks_button(id) || structural(id) || (id == kSubTouchSensitivity) || (id == kSubTouchCurve) || (id == kSubModTarget)) { // in a formula, or sent with another
+        } else if (id != kSubOsc2Semi) {                                                                                                                                                                                                                                                              // Octave 2 sends Semi's ratio too
             control_messages(&m, id, panel_value(id));
         }
     }
 
     haken_macro(&m, MACRO_LAYOUT, (double)(gMask + 1) / 0x2000);   // notes §44
-    haken_macro(&m, MACRO_MOD_SLIDER, -1.0);                       // notes §50: the slider down
+    neutral_master(&m);                                            // notes §60
     haken_text_stream(&m, kHakenStreamText, SUBTRACTIVE_MACRO_NAMES);
     haken_text_stream(&m, kHakenStreamName, SUBTRACTIVE_PRESET_NAME);
 
@@ -1632,7 +1792,7 @@ void subtractive_send_template(void) {
 // notes §27: the settings that make the instrument rebuild a voice - and go deaf a while - sent together
 static bool structural(uint32_t id) {
     return (id == kSubOsc1Type) || (id == kSubOsc2Type) || (id == kSubOsc3Type) || (id == kSubFilterType) || (id == kSubFilterSlope)
-           || (id == kSubReverbType) || (id == kSubFilter2Type) || (id == kSubFilter2Slope) || (id == kSubPlayMode) || (id == kSubMonoMode) || (id == kSubPolyphony) || (id == kSubMonoPriority);
+           || (id == kSubReverbType) || (id == kSubReverbOn) || (id == kSubFilter2Type) || (id == kSubFilter2Slope) || (id == kSubPlayMode) || (id == kSubMonoMode) || (id == kSubPolyphony) || (id == kSubMonoPriority);
 }
 
 static void structural_pokes(tHakenMessage * m) {
@@ -1649,15 +1809,15 @@ static void structural_pokes(tHakenMessage * m) {
     }
     play_mode(m);
 
-    const tHakenPoke pedal = {MAT_POKE_PEDAL2, CC_MOD_SLIDER};   // notes §50
+    const tHakenPoke pedal = {MAT_POKE_PEDAL2, CC_MACRO_VI};   // notes §56: the mod slider to Mod (vi)
 
     haken_pokes(m, kHakenStreamMat, &pedal, 1);
 }
 
 static bool filter2_ok(const tHakenPreset * p) {
-    int32_t filter = step(panel_value(kSubFilter2Type), COUNT(kFilterTypes) - 1);
-    uint8_t typ    = (filter >= FILTER_LADDER) ? (uint8_t)kHakenFilLadder : kFilterIds[filter];
-    uint8_t opt    = (uint8_t)((filter >= FILTER_LADDER) ? (filter - FILTER_LADDER) : step(panel_value(kSubFilter2Slope), SLOPE_STEPS));
+    uint8_t typ, opt;
+
+    filter_pokes_for(kSubFilter2Type, kSubFilter2Slope, &typ, &opt);
 
     return (p->matPoke[HAKEN_MAT_POKE_OSCFIL_TYPE(BANK_FILTER2)] == typ) && (p->matPoke[HAKEN_MAT_POKE_OSCFIL_OPT(BANK_FILTER2)] == opt);
 }
@@ -1665,9 +1825,10 @@ static bool filter2_ok(const tHakenPreset * p) {
 // notes §49: the structural settings that differ from the read-back, each alone; true if any was sent
 static bool structural_differences(tHakenMessage * m, const tHakenPreset * p) {
     uint32_t start   = m->length;
-    int32_t  filter  = step(panel_value(kSubFilterType), COUNT(kFilterTypes) - 1);
-    uint8_t  typ     = (filter >= FILTER_LADDER) ? (uint8_t)kHakenFilLadder : kFilterIds[filter];
-    uint8_t  opt     = (uint8_t)((filter >= FILTER_LADDER) ? (filter - FILTER_LADDER) : step(panel_value(kSubFilterSlope), SLOPE_STEPS));
+    uint8_t  typ, opt;
+
+    filter_pokes_for(kSubFilterType, kSubFilterSlope, &typ, &opt);
+
     bool     delayOk = ((gMask & kBlockDelay) == 0)
                        || ((p->matPoke[kHakenMatPokeBankC] == kHakenBankCSummedDelay) && (p->matPoke[kHakenMatPokeTimeSel] == DELAY_TIME_SEL));
 
@@ -1694,9 +1855,20 @@ static bool structural_differences(tHakenMessage * m, const tHakenPreset * p) {
     if ((gMask & kBlockFilter2) && !filter2_ok(p)) {
         filter2_type(m);
     }
+    bool    mono = step(panel_value(kSubPlayMode), 1) == 1;
+    uint8_t poly = mono ? (uint8_t)1 : kPolyphonyIds[step(panel_value(kSubPolyphony), COUNT(kPolyphonyIds) - 1)];
 
-    if (p->matPoke[MAT_POKE_PEDAL2] != CC_MOD_SLIDER) {
-        const tHakenPoke poke = {MAT_POKE_PEDAL2, CC_MOD_SLIDER};
+    if ((p->matPoke[MAT_POKE_POLY] != poly) || (p->matPoke[MAT_POKE_EXPANDABLE] != 0)) {   // notes §51
+        play_mode(m);
+    }
+
+    if (  (p->matPoke[MAT_POKE_NO_RECIRC] != ((step(panel_value(kSubReverbOn), 1) != 0) ? 0 : 1))
+       || (p->matPoke[MAT_POKE_RECI_TYPE] != kReverbTypeIds[step(panel_value(kSubReverbType), 1)])) {
+        control_messages(m, kSubReverbOn, panel_value(kSubReverbOn));
+    }
+
+    if (p->matPoke[MAT_POKE_PEDAL2] != CC_MACRO_VI) {
+        const tHakenPoke poke = {MAT_POKE_PEDAL2, CC_MACRO_VI};
 
         haken_pokes(m, kHakenStreamMat, &poke, 1);
     }
@@ -1716,7 +1888,7 @@ static void value_messages(tHakenMessage * m) {
     for (uint32_t id = 0; id < kSubControlCount; id++) {
         if (  (id == kSubTouchLevel) || (id == kSubMonoMode)
            || (id == kSubFilterSlope) || (id == kSubOsc1Voices) || (id == kSubOsc2Voices) || (id == kSubGlide)
-           || (id == kSubOsc2Semi) || (id == kSubFilterType) || (id == kSubDelaySync) || (id == kSubLfoShape) || (id == kSubPolyphony) || (id == kSubMonoPriority) || (id == kSubAmpCurve) || (id == kSubFltCurve) || control_blocks_button(id) || structural(id)) {
+           || (id == kSubOsc2Semi) || (id == kSubFilterType) || (id == kSubDelaySync) || (id == kSubLfoShape) || (id == kSubPolyphony) || (id == kSubMonoPriority) || (id == kSubAmpCurve) || (id == kSubFltCurve) || control_blocks_button(id) || structural(id) || (id == kSubTouchSensitivity) || (id == kSubTouchCurve) || (id == kSubModTarget)) {
         } else {
             control_messages(m, id, panel_value(id));
         }
@@ -1806,6 +1978,16 @@ void subtractive_send_missing(const tHakenPreset * p) {
 bool subtractive_text(uint32_t id, double v, char * out, size_t size) {
     uint32_t blocks = control_blocks(id);
 
+    if ((id >= kSubReverbType) && (id <= kSubReverbHpf) && (step(panel_value(kSubReverbOn), 1) == 0)) {   // notes §52
+        snprintf(out, size, "off");
+        return true;
+    }
+
+    if ((id == kSubReverbMix) && (step(panel_value(kSubReverbOn), 1) == 0)) {
+        snprintf(out, size, "off");
+        return true;
+    }
+
     if ((blocks != 0) && ((panel_mask() & blocks) != blocks)) {   // notes §44
         snprintf(out, size, "off");
         return true;
@@ -1841,6 +2023,10 @@ bool subtractive_text(uint32_t id, double v, char * out, size_t size) {
         case kSubOsc2Shape:
         case kSubOsc3Shape:
         case kSubMixOsc3:
+        case kSubModCutoff:
+            snprintf(out, size, "%d%%", (int)lround(v * 100.0));   // notes §58: its octaves depend on the cutoff
+            return true;
+
         case kSubLfoCutoff:
         case kSubLfoPw:
         case kSubKeyTrack:
@@ -1868,6 +2054,10 @@ bool subtractive_text(uint32_t id, double v, char * out, size_t size) {
             snprintf(out, size, "%d c", (int)lround(1200.0 * log2(1.0 + (kDetuneThousandths[0] / 1000.0 * v))));
             return true;
 
+        case kSubTouchSensitivity:
+            snprintf(out, size, "full at %d%%", (int)lround(100.0 * touch_end() / 12.0));
+            return true;
+
         case kSubFilter2Cutoff:
             snprintf(out, size, "%+.1f oct", (6.0 * v) - 3.0);
             return true;
@@ -1875,16 +2065,26 @@ bool subtractive_text(uint32_t id, double v, char * out, size_t size) {
         case kSubFilterSlope:
         case kSubFilter2Slope:
         {
-            int32_t type = step(panel_value((id == kSubFilter2Slope) ? kSubFilter2Type : kSubFilterType), COUNT(kFilterTypes) - 1);
-            int32_t dB   = ((type == FILTER_ONE_POLE) || (type == (FILTER_ONE_POLE + 1))) ? 6 : 12;
+            uint8_t typ, opt;
 
-            if (type >= FILTER_LADDER) {
-                snprintf(out, size, "24 dB");
+            (void)v;
+            filter_pokes_for((id == kSubFilter2Slope) ? kSubFilter2Type : kSubFilterType, id, &typ, &opt);
+
+            if (typ == kHakenFilLadder) {
+                snprintf(out, size, "24 fixed");   // notes §54: the ladders do not cascade
             } else {
-                snprintf(out, size, "%d dB", dB * (1 + step(v, SLOPE_STEPS)));
+                bool onePole = (typ == kHakenFilLowPass1) || (typ == kHakenFilHighPass1);
+
+                snprintf(out, size, "%d dB", (onePole ? 6 : 12) * (1 + opt));
             }
             return true;
         }
+
+        case kSubOsc1Fine:
+        case kSubOsc2Fine:
+        case kSubOsc3Fine:
+            snprintf(out, size, "%+d c", (int)lround((v - 0.5) * 100.0));
+            return true;
 
         case kSubOsc2Semi:
         case kSubOsc3Semi:
@@ -1978,14 +2178,18 @@ static bool filter_known_bank(const tHakenPreset * p, uint32_t bank) {
     uint8_t type = p->matPoke[HAKEN_MAT_POKE_OSCFIL_TYPE(bank)];
     uint8_t opt  = p->matPoke[HAKEN_MAT_POKE_OSCFIL_OPT(bank)];
 
-    return (type == kHakenFilLadder) ? (opt <= 1) : ((index_of(kFilterIds, COUNT(kFilterIds), type) >= 0) && (opt <= SLOPE_STEPS));
+    int     t, sl;
+
+    return filter_choices_for(type, opt, &t, &sl);
 }
 
 static bool filter_known(const tHakenPreset * p) {
     uint8_t type = p->matPoke[HAKEN_MAT_POKE_OSCFIL_TYPE(BANK_FILTER)];
     uint8_t opt  = p->matPoke[HAKEN_MAT_POKE_OSCFIL_OPT(BANK_FILTER)];
 
-    return (type == kHakenFilLadder) ? (opt <= 1) : ((index_of(kFilterIds, COUNT(kFilterIds), type) >= 0) && (opt <= SLOPE_STEPS));
+    int     t, sl;
+
+    return filter_choices_for(type, opt, &t, &sl);
 }
 
 static const char * gMismatch = "";
@@ -2108,27 +2312,32 @@ static void set_choice(uint32_t id, int index, int32_t steps) {
     }
 }
 
-static int32_t transpose_from_ratio(double macro) {
-    return (macro > 0.0) ? (int32_t)lround(12.0 * log2(macro * 4.0)) : 0;
+static double semitones_from_ratio(double macro) {
+    return (macro > 0.0) ? (12.0 * log2(macro * 4.0)) : 0.0;
+}
+
+// notes §55: octave, semitones and the fine tune left over
+static void read_back_one(double total, uint32_t octaveId, uint32_t semiId, uint32_t fineId) {
+    int32_t octave = (int32_t)lround(total / 12.0);
+    double  rest;
+    int32_t semi   = 0;
+
+    octave = (octave < -2) ? -2 : ((octave > 2) ? 2 : octave);
+    rest   = total - (12.0 * octave);
+
+    if (semiId != 0) {
+        semi = (int32_t)lround(rest);
+        semi = (semi < -12) ? -12 : ((semi > 12) ? 12 : semi);
+        panel_set_value(semiId, (double)(semi + 12) / SEMI_STEPS);
+    }
+    panel_set_value(octaveId, (double)(octave + 2) / OCTAVE_STEPS);
+    panel_set_value(fineId, clamp01(0.5 + (rest - semi)));
 }
 
 static void read_back_transpose(const tHakenPreset * p) {
-    int32_t t1      = transpose_from_ratio(p->macro[MACRO_OSC1_RATIO]);
-    int32_t t2      = transpose_from_ratio(p->macro[MACRO_OSC2_RATIO]);
-    int32_t octave  = (int32_t)lround(t2 / 12.0);
-
-    t1      = (t1 < -24) ? -24 : ((t1 > 24) ? 24 : t1);
-    octave  = (octave < -2) ? -2 : ((octave > 2) ? 2 : octave);
-    panel_set_value(kSubOsc1Octave, clamp01(((t1 / 12.0) + 2.0) / OCTAVE_STEPS));
-    panel_set_value(kSubOsc2Octave, (double)(octave + 2) / OCTAVE_STEPS);
-    panel_set_value(kSubOsc2Semi, clamp01((double)((t2 - (12 * octave)) + 12) / SEMI_STEPS));
-
-    int32_t t3      = transpose_from_ratio(p->macro[MACRO_OSC3_RATIO]);
-    int32_t octave3 = (int32_t)lround(t3 / 12.0);
-
-    octave3 = (octave3 < -2) ? -2 : ((octave3 > 2) ? 2 : octave3);
-    panel_set_value(kSubOsc3Octave, (double)(octave3 + 2) / OCTAVE_STEPS);
-    panel_set_value(kSubOsc3Semi, clamp01((double)((t3 - (12 * octave3)) + 12) / SEMI_STEPS));
+    read_back_one(semitones_from_ratio(p->macro[MACRO_OSC1_RATIO]), kSubOsc1Octave, 0, kSubOsc1Fine);
+    read_back_one(semitones_from_ratio(p->macro[MACRO_OSC2_RATIO]), kSubOsc2Octave, kSubOsc2Semi, kSubOsc2Fine);
+    read_back_one(semitones_from_ratio(p->macro[MACRO_OSC3_RATIO]), kSubOsc3Octave, kSubOsc3Semi, kSubOsc3Fine);
 }
 
 static int nearest_polyphony(uint8_t poly) {
@@ -2157,11 +2366,11 @@ void subtractive_read_back(const tHakenPreset * p) {
     uint8_t filterType = p->matPoke[HAKEN_MAT_POKE_OSCFIL_TYPE(BANK_FILTER)];
     uint8_t filterOpt  = p->matPoke[HAKEN_MAT_POKE_OSCFIL_OPT(BANK_FILTER)];
 
-    if (filterType == kHakenFilLadder) {
-        set_choice(kSubFilterType, FILTER_LADDER + filterOpt, COUNT(kFilterTypes) - 1);
-    } else {
-        set_choice(kSubFilterType, index_of(kFilterIds, COUNT(kFilterIds), filterType), COUNT(kFilterTypes) - 1);
-        set_choice(kSubFilterSlope, filterOpt, SLOPE_STEPS);
+    int     choiceType, choiceSlope;
+
+    if (filter_choices_for(filterType, filterOpt, &choiceType, &choiceSlope)) {
+        set_choice(kSubFilterType, choiceType, COUNT(kFilterTypes) - 1);
+        set_choice(kSubFilterSlope, choiceSlope, SLOPE_STEPS);
     }
     panel_set_value(kSubOsc1Shape, clamp01(p->macro[MACRO_OSC1_SHAPE] / PW_MAX));
     panel_set_value(kSubOsc2Shape, clamp01(p->macro[MACRO_OSC2_SHAPE] / PW_MAX));
@@ -2177,11 +2386,9 @@ void subtractive_read_back(const tHakenPreset * p) {
     uint8_t f2Type     = p->matPoke[HAKEN_MAT_POKE_OSCFIL_TYPE(BANK_FILTER2)];
     uint8_t f2Opt      = p->matPoke[HAKEN_MAT_POKE_OSCFIL_OPT(BANK_FILTER2)];
 
-    if (f2Type == kHakenFilLadder) {
-        set_choice(kSubFilter2Type, FILTER_LADDER + f2Opt, COUNT(kFilterTypes) - 1);
-    } else if (index_of(kFilterIds, COUNT(kFilterIds), f2Type) >= 0) {
-        set_choice(kSubFilter2Type, index_of(kFilterIds, COUNT(kFilterIds), f2Type), COUNT(kFilterTypes) - 1);
-        set_choice(kSubFilter2Slope, f2Opt, SLOPE_STEPS);
+    if (filter_choices_for(f2Type, f2Opt, &choiceType, &choiceSlope)) {
+        set_choice(kSubFilter2Type, choiceType, COUNT(kFilterTypes) - 1);
+        set_choice(kSubFilter2Slope, choiceSlope, SLOPE_STEPS);
     }
     panel_set_value(kSubMixOsc3, clamp01(p->macro[MACRO_OSC3_LEVEL]));
     set_choice(kSubOsc3Type, index_of(kOsc3TypeIds, COUNT(kOsc3TypeIds), p->matPoke[HAKEN_MAT_POKE_OSCFIL_TYPE(BANK_OSC3)]), COUNT(kOsc3TypeIds) - 1);
@@ -2198,7 +2405,9 @@ void subtractive_read_back(const tHakenPreset * p) {
     panel_set_value(kSubLfoCutoff, clamp01(p->macro[MACRO_LFO_CUTOFF]));
     panel_set_value(kSubLfoPw, clamp01(p->macro[MACRO_LFO_PW]));
     panel_set_value(kSubKeyTrack, clamp01(p->macro[MACRO_KEY_TRACK]));
+    panel_set_value(kSubModCutoff, clamp01(p->macro[MACRO_MOD]));
     set_choice(kSubReverbType, index_of(kReverbTypeIds, COUNT(kReverbTypeIds), p->matPoke[MAT_POKE_RECI_TYPE]), 1);
+    panel_set_value(kSubReverbOn, (p->matPoke[MAT_POKE_NO_RECIRC] == 0) ? 1.0 : 0.0);
 
     for (uint32_t k = 0; k < COUNT(kReverbDialId); k++) {
         panel_set_value(kReverbDialId[k], p->ch1[kReverbDialCc[k]] / 127.0);
@@ -2219,7 +2428,6 @@ void subtractive_read_back(const tHakenPreset * p) {
 
     if (p->matPoke[MAT_POKE_POLY] > 1) {
         set_choice(kSubPolyphony, nearest_polyphony(p->matPoke[MAT_POKE_POLY]), COUNT(kPolyphonyIds) - 1);
-        gExpandable = p->matPoke[MAT_POKE_EXPANDABLE];
     }
     panel_set_value(kSubPlayMode, (p->matPoke[MAT_POKE_POLY] == 1) ? 1.0 : 0.0);
     uint8_t monoFunc = p->matPoke[MAT_POKE_MONO_FUNC];
@@ -2252,7 +2460,7 @@ uint32_t subtractive_layout_formulas(uint8_t * out) {
 uint32_t subtractive_formula_list(uint8_t * out) {
     ensure_laid_out();
 
-    const uint8_t wanted[] = {FORM_AMP_GATE, FORM_AMP_ATTACK, FORM_FLT_ATTACK, FORM_OSC1_PITCH, FORM_DELAY_TIME, FORM_VIBRATO};
+    const uint8_t wanted[] = {FORM_CUTOFF, FORM_AMP_GATE, FORM_AMP_ATTACK, FORM_FLT_ATTACK, FORM_OSC1_PITCH, FORM_DELAY_TIME, FORM_VIBRATO};
     uint32_t      count    = 0;
 
     for (uint32_t i = 0; i < COUNT(wanted); i++) {
@@ -2280,12 +2488,18 @@ bool subtractive_formulas_complete(const tHakenPreset * p) {
 void subtractive_read_back_formulas(const tHakenPreset * p) {
     if (p->formulaRead[FORM_AMP_GATE]) {
         panel_set_value(kSubTouchLevel, clamp01(1.0 - (p->formula[FORM_AMP_GATE][kIdVBegZ] / 100.0)));
+        panel_set_value(kSubTouchSensitivity, clamp01((12.0 - p->formula[FORM_AMP_GATE][kIdHEndZ]) / 9.0));
+        set_choice(kSubTouchCurve, index_of(kTouchCurveIds, COUNT(kTouchCurveIds), p->formula[FORM_AMP_GATE][kIdTransZ]), 2);
     }
 
     if (p->formulaRead[FORM_OSC1_PITCH]) {
         int32_t interp = p->formula[FORM_OSC1_PITCH][kIdInterp];
 
         panel_set_value(kSubGlide, clamp01((double)(interp - GLIDE_INTERP_MIN) / (100 - GLIDE_INTERP_MIN)));
+    }
+
+    if (p->formulaRead[FORM_CUTOFF]) {   // notes §58: Mod on the cutoff's Z, or on the envelope's
+        panel_set_value(kSubModTarget, (p->formula[FORM_CUTOFF][kIdZMacr] == MACRO_MOD) ? 0.0 : 1.0);
     }
 
     if (p->formulaRead[FORM_AMP_ATTACK]) {

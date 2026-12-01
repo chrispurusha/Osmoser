@@ -390,9 +390,101 @@ re-sending an unchanged bank type reallocates the delay memory and deafens the i
 cells paced 300 ms apart, the values, the routing cells last. Every matrix write costs the instrument a moment: a
 cell whose Row message is lost lands its Col and MatVal on the row before (seen: noise into the cutoff column).
 
-## 50. The mod slider
+## 50. The mod slider (superseded by §56)
 
 The Osmose's mod slider acts as pedal 2, whose controller is the s_Mat_Poke Pedal2 setting; it was cc13 (macro ii,
 resonance). The template points it at cc43 (m10) and adds m10 into the cutoff multiplier through K's second
 ancillary, L's constant becoming 2: the slider down (-1) leaves the cutoff where the knob puts it, up raises it x3
 (about 1.6 octaves). It works with the CUTOFF MOD block on. The template sets m10 to -1 (slider down).
+
+## 51. Voices, expansion and the delay memory
+
+Measured 2026-12-01 (owner: repeated notes on one key, some silent in POLY, never in MONO), 30 notes 250 ms apart
+on one key: with polyphony expansion on (OkExpPoly 1, the factory default) or 8 voices, a third to a half of the
+notes made no sound; 4 voices without expansion, all 30. The cause was the delay's memory: at 1.6 s (TimeSel 5) it
+took the memory the voices' WaveBanks share with it, and voices that did not get it were silent. At 800 ms
+(TimeSel 4) 8 voices play whole, and 4 with expansion; 8 with expansion (about 24 voices) still lose half. So the
+delay memory is 800 ms (the Time dial ends there, and the 1/2 sync value is gone - it would pass 0.8 s below 150
+BPM), expansion is always off, and Voices offers 2, 3, 4, 6, 8.
+
+## 52. What costs DSP
+
+The heartbeat's UsgDisp (cc114) is 32 x DSP + usage in 4% units, for DSPs 1-3 (graphics.c notes §14). Measured on
+the template with oscillators 1-3, LFO and CUTOFF MOD on:
+
+| | DSP 1 | DSP 3 |
+|---|---|---|
+| 4 voices, delay and reverb on | 56% | 48% |
+| reverb off (idNoRecirc 1) | 56% | 40% |
+| delay block off | 52% | 48% |
+| 8 voices, delay and reverb on | 96-100% | 60% |
+| 8 voices, delay off | 88-92% | 60% |
+
+DSP 1 carries the voices (about 10-12% each in this layout), so 8 voices with every block on is at its limit;
+DSP 3 carries the shared parts - the recirculator about 8%, the summed delay about 1% of DSP 1 per voice plus its
+memory. DSP 2's reading wandered between 0 and 44%. A factory preset ("abyss lands") had all three DSPs at 92-100%.
+Delay and reverb are off by default (owner: external effects); the reverb's On sets idNoRecirc, so off costs
+nothing.
+
+## 53. Key depth sensitivity and curve
+
+The amp gate T takes Z (the key's depth) through its own sliders: Sensitivity moves the end of Z's range (HEndZ,
+in twelfths) from 12 - full level only at the aftertouch point - to 3, a quarter of the way down; Curve is the Z
+transfer, SOFT (squared, as before), LINEAR or HARD (square root). Both are held pokes on T like Level (§20), read
+back from T. No formula is spent.
+
+## 54. Filter types and slopes
+
+Type is LP, HP, BP, NOTCH, LP SHELF, HP SHELF, LADDER, DIODE LADDER; Slope is 6, 12, 18, 24, 36, 48 dB.
+`filter_pokes_for()` maps the pair: LP and HP at 6 and 18 dB are the 1-pole filters (LP1/HP1 cascaded x1 and x3),
+12/24/36/48 the 2-pole cascades x1..x4; BP, notch and the shelves have only 2-pole steps, so 6 and 18 round up to
+12 and 24 and the button shows what runs. The ladders cannot be cascaded (User's Guide 6.2.2): Slope shows
+"24 fixed". `filter_choices_for()` is the reverse for a read-back (a 1-pole x2 reads back as 12 dB and is
+written as the 2-pole x1 when next sent).
+
+## 55. Fine tune
+
+Each oscillator's transpose macro (m21, m22, m36) carries octave, semitones and a fine tune of +-50 cents, so
+Fine costs no formula; a read-back takes the octave, then the nearest semitone, and leaves the rest as Fine.
+
+## 56. The mod slider is Mod, macro vi
+
+The Osmose's mod slider acts as pedal 2, which drives the controller named in s_Mat_Poke Pedal2 (it was cc13, macro
+ii - hence the slider moving the resonance). Pointed at cc43 (m10, a 14-bit macro's coarse byte) it did nothing;
+the pedal targets the engine accepts are the 7-bit controllers (sustain, sostenuto, post gain, the reverb dials,
+macros i-vi). So knob vi is now Mod, a cutoff offset, Pedal2 is cc17, and the slider and knob vi both drive it;
+oscillator 2's level moved to m11, panel only. K's second ancillary adds vi (0..1) and L's constant is 1 again, so
+Mod raises the cutoff up to x2 (an octave). Measured: the cutoff multiplier 1.08 -> 2.00 as the owner moved the
+slider. The panel shows it as CUTOFF MOD "Mod (vi)". Works with the CUTOFF MOD block on.
+
+## 57. LFO rate default
+
+6.03 Hz (owner), dial 0.89 on the 0.1-10 Hz exponential law.
+
+## 58. Mod To: cutoff or envelope amount
+
+The mod slider (macro vi) used to be added to the cutoff's dial value, which moved the cutoff by about two times at
+most. It now goes in through the cutoff formulas' Z input: `idZMacr` set to a macro REPLACES the formula's Z component
+with that macro's value (measured on the instrument: cutoff 0.96 kHz with the slider down, 10.6 kHz up, key held), so
+the slider spans the formula's whole Z range, roughly ten times. Mod (vi) on the FILTER section is its depth.
+
+Mod To ENV AMT moves the slider to the filter envelope instead: the envelope's R formula takes Y from the Env Amt
+macro and Z from Mod, summed (FormOp W x Sum), and the cutoff formulas drop their Z. The choice is read back from
+the cutoff formula's `idZMacr`.
+
+Formula values shown by formFloat change only while a key is held; a reading with no key down is the last one.
+
+## 59. Stack
+
+Each oscillator's Stack (it was called Voices) is how many copies the unison block lays out, detuned by Detune. It
+does nothing while UNISON is off, which made it look stuck, so choosing 2 or more switches UNISON on: that is a block
+switch, with its budget check, and lays the stack out in the same step.
+
+## 60. A fresh template
+
+Send Template and the replace confirmation start a new sound: every control goes back to its default first
+(`panel_reset()`), rather than sending whatever the panel last read from another preset. The master settings the
+panel does not show are put to neutral in the template too - Audio In, Round Rate, the EQ mix and the compressor
+mix (cc19, 25, 85, 93) - so nothing of the previous sound's processing remains. Block switches, mends and the
+automatic re-sends keep the panel's values.
+

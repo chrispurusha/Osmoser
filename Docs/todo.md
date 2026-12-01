@@ -10,12 +10,12 @@ built-but-unchecked work in `to-test.md`.
 - Subtractive: the phase generator (7 SAWS) sounded nearly a sine, yet HakenMidi.h says OscFilOpt 0 IS sum of seven - find out why
 - Subtractive: PWM oscillator as a third wave choice (OscFilTyp 18, in a free Osc/Filter bank, OscFilOpt 0 linear / 1 exponential; width on the B column), per HakenMidi.h
 - Subtractive: Y to resonance or pulse width as further MOD choices
-- Subtractive: the LFO (SG5) to the cutoff and PW as well as pitch; its shape as a choice
+- Subtractive: extra LFOs (owner) - all 5 SGs are used (4 envelope, 1 LFO); SG5 as dualSG (idSgTyp 3) gives a second, 5b; each LFO's routes need formulas, so as a block that trades against others
 - Subtractive: stereo delay (taps T1/T2 on the Audio rows, RowTyp1 1) and a chorus (VDelay is per voice); the recirculator as reverb with a type choice
 - Subtractive: if MIDI clock cannot reach the formulas, Osmoser follows clock itself and writes the delay time (works only while it runs)
 - Subtractive: read a few analogue factory presets back from the instrument (play the archive into the edit buffer, Task 16 + every FormSel) to get their types and formulas in documented form
 - Subtractive: OSC fine tune (X Trim, .05 cent steps)
-- Subtractive: decide what to do with the previous preset's recirculator, convolution and master settings when sending the template (clear, or a GLOBAL/EFFECTS page)
+- Subtractive: the previous preset's convolution settings when sending the template (AudIn, RoundRate, EQ mix and compressor mix are now put to neutral)
 - Subtractive: release on a knob via Blend into a secondary persistence (Overlay Guide's filter-cutoff example)
 - Subtractive: scale WaveBank level by voice count, so Voices does not change loudness
 - Save and load the panel as a file
@@ -25,7 +25,9 @@ built-but-unchecked work in `to-test.md`.
 - If the keepalive does not make the instrument announce preset changes, poll the configuration (or the name) every few seconds
 
 - Subtractive: glide's law (interpolation to time) measured at a few values; a glide that does not slide into a fresh voice's first note
-- Subtractive: a velocity-like option (Z initial) on level and cutoff
+- Subtractive: strike velocity - Z derivative sampled at note start (SG SampleAndHold shape), logarithmic; measured range in findings 2026-12-01
+- Subtractive: lateral (X) movement amount on a dial, a pitch bend range from 0 to +-2 semitones; 0 for a classic mono synth where a sideways wobble does not bend the pitch (owner)
+- Subtractive: an arpeggiator, if the instrument allows one - none in the EaganMatrix as far as HakenMidi.h shows, so Osmoser would play it over MIDI itself, or say it cannot (owner)
 
 ## Later
 
