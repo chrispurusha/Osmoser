@@ -29,6 +29,8 @@ void clean_up_graphics(void);
 void wake_graphics(void);
 void osmoser_send_template(void);       // sends, re-reads, and sends once more if it did not all land
 void osmoser_send_fresh_template(void); // the same, every control at its default first
+void osmoser_read_preset(void);         // asks for the configuration, with the transfer pop-up
+void osmoser_watch_read(void);          // the pop-up for a configuration request just sent
 
 #ifdef __cplusplus
 }

@@ -48,3 +48,5 @@ to `todo.md`.
 - Mod To CUTOFF: slider opens the filter fully (about x10); Mod To ENV AMT: slider scales the filter envelope, Env Amt still works
 - OSC Stack 2+ with UNISON off switches UNISON on and stacks; Send Template brings every control back to its default
 - Note-start clicks with real keys after a fresh template (amp interpolation 4): fast attacks clean, attack still snappy
+- Transfer pop-up (2026-12-02, tested only against a fake port): Send Subtractive Template shows the stages (sending, settling, reading back, values, formulas) and ends "Done"; a block switch shows "Changing the layout"; Read Current Preset and a preset chosen on the Osmose show "Reading" and "Read <name>"; is the 15 s reply timeout long enough after a big rewrite; does the reply bar reach near the end (its estimate is the last reply's size)
+- The transfer pop-up's failure box closes on a click (the click could not be sent in testing)

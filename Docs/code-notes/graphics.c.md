@@ -98,3 +98,28 @@ shows "REDUCE POLYPHONY" in red for 3 s.
 `osmoser_send_template()`. The layout-change path calls the plain one, which keeps the panel's values. See
 subtractive.c notes §60.
 
+
+## 16. Following a transfer
+
+`gWatch` follows one transfer at a time, for the pop-up (transfer.c notes §1). It counts from what the transfer
+does, not from a guess:
+
+- **Upload** (`osmoser_send_template()`, a block switch): the messages of the send, counted with
+  `haken_midi_sent()` against the number scheduled (hakenMidi.c notes §11); then the settling pause before the check,
+  by the time left in the send queue; then the read-back's reply (below); then, once the layout has landed, the
+  values going out and the formulas coming back for checking (§12), k of N. Each round of "what is missing" (§10)
+  says so. It fails when the layout has not landed after the last round, or when formulas still differed when the
+  checks ran out (they were sent once more, unchecked).
+- **Download**: a configuration request from Instrument > Read Current Preset, from connecting, or because the
+  instrument announced another preset (§11); then, on our layout, the formulas the read-back asks for. The
+  re-read when the window comes to the front is not shown: it would put the pop-up up at every click into the window.
+  An upload's own read-backs are part of the upload.
+
+A configuration reply has no length of its own, so its bar is the messages received since the request went out,
+against the size of the last whole reply (0.97 at most until the reply ends with its Name stream); before the first
+reply there is no bar, only the count. Timeouts: 15 s from the request going out to the whole reply, 10 s with no
+further formula coming back. The instrument's heartbeat keeps messages arriving, so silence on the port could not be
+the test. A transfer also fails if the port goes away.
+
+`OSMOSER_PORT=<part of a name>` (main.c) connects to that port at start instead of the first haken port: with a
+virtual port it tests all this without opening the instrument's own.

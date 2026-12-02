@@ -53,6 +53,7 @@
 #include "subtractive.h"
 #include "hakenMidi.h"
 #include "alertDialog.h"
+#include "transfer.h"
 
 #define MARGIN_X    (16.0)
 #define TITLE_Y     (30.0)
@@ -105,7 +106,7 @@ static void keep_in_touch(void) {
     }
 
     if (haken_midi_preset_changed()) {
-        haken_midi_request_config();
+        osmoser_read_preset();
     }
 }
 
@@ -127,6 +128,244 @@ static bool         gFormulasVerifying;
 static tHakenPreset gLastPreset;
 static bool         gTemplatePending;    // a template was sent and has not yet been seen whole
 
+// notes §16: how far a transfer to or from the instrument has got, for the pop-up
+#define REPLY_TIMEOUT_S      (15.0)    // notes §16: from the request going out to the whole reply
+#define FORMULA_TIMEOUT_S    (10.0)    // with no further formula coming back
+
+typedef enum {
+    eWatchNone = 0,
+    eWatchUpload,
+    eWatchDownload
+} tWatchKind;
+
+typedef enum {
+    eWatchSending = 0,    // the send, the settling pause, the request, its reply
+    eWatchFormulas        // formula replies (and, after an upload, the values going out first)
+} tWatchStage;
+
+static struct {
+    tWatchKind  kind;
+    tWatchStage stage;
+    double      beganAt;
+    uint64_t    sendFrom, sendTo;   // the current send, in haken_midi_scheduled() counts
+    uint64_t    requestAt;          // the count once the configuration request is scheduled
+    bool        requestGone;
+    double      requestGoneAt;
+    uint32_t    receivedAtRequest;
+    uint32_t    round;              // 1, then 2 and 3 for what was missing
+    uint8_t     formulas[HAKEN_FORMULAS];
+    uint32_t    formulaCount;
+    uint32_t    formulasBack;
+    double      formulaAt;          // when the last formula came back, or the stage began
+    uint32_t    formulasLost;       // notes §12: still wrong when the checks ran out
+}               gWatch;
+
+static uint32_t gReplySize;          // messages in the last whole configuration reply: the next one's estimate
+
+static double now_s(void) {
+    return glfwGetTime();
+}
+
+static void watch_request(void) {      // call straight after haken_midi_request_config()
+    gWatch.stage       = eWatchSending;
+    gWatch.requestAt   = haken_midi_scheduled();
+    gWatch.requestGone = false;
+}
+
+static void watch_begin(tWatchKind kind, const char * title, uint64_t sendFrom) {
+    if (!haken_midi_device().connected) {
+        gWatch.kind = eWatchNone;
+        transfer_begin(title);
+        transfer_failed("No instrument connected: Instrument > Find Instrument.");
+        return;
+    }
+    memset(&gWatch, 0, sizeof(gWatch));
+    gWatch.kind     = kind;
+    gWatch.beganAt  = now_s();
+    gWatch.sendFrom = sendFrom;
+    gWatch.sendTo   = haken_midi_scheduled();
+    gWatch.round    = 1;
+    transfer_begin(title);
+}
+
+static void watch_finish(bool ok, const char * text) {
+    if (gWatch.kind != eWatchNone) {
+        char line[160];
+
+        snprintf(line, sizeof(line), "%s (%.1f s)", text, now_s() - gWatch.beganAt);
+        ok ? transfer_done(line) : transfer_failed(line);
+    }
+    gWatch.kind = eWatchNone;
+}
+
+// the upload's next round: what was missing has just been sent, from sendFrom on
+static void watch_round(uint64_t sendFrom, uint64_t sendTo) {
+    if (gWatch.kind == eWatchUpload) {
+        gWatch.round++;
+        gWatch.sendFrom = sendFrom;
+        gWatch.sendTo   = sendTo;
+    }
+}
+
+static void watch_formulas(const uint8_t * formulas, uint32_t count, uint64_t sendFrom, uint64_t sendTo) {
+    gWatch.stage        = eWatchFormulas;
+    gWatch.sendFrom     = sendFrom;
+    gWatch.sendTo       = sendTo;
+    memcpy(gWatch.formulas, formulas, count);
+    gWatch.formulaCount = count;
+    gWatch.formulasBack = 0;
+    gWatch.formulaAt    = now_s();
+}
+
+// notes §16: a download is a configuration request the user would want to see answered
+void osmoser_watch_read(void) {
+    if ((gWatch.kind == eWatchUpload) || !haken_midi_device().connected) {
+        return;                         // an upload's own read-backs are part of it
+    }
+    watch_begin(eWatchDownload, "Reading the preset from the Osmose", haken_midi_scheduled());
+    gWatch.requestAt = haken_midi_scheduled();
+    gWatch.sendFrom  = gWatch.requestAt;
+}
+
+void osmoser_read_preset(void) {
+    haken_midi_request_config();
+    osmoser_watch_read();
+}
+
+// notes §16: the size of a whole configuration reply, the estimate for the next
+static void watch_reply_size(void) {
+    tHakenDevice d = haken_midi_device();
+
+    if ((gWatch.kind != eWatchNone) && gWatch.requestGone && (d.received > gWatch.receivedAtRequest)) {
+        gReplySize = d.received - gWatch.receivedAtRequest;
+    }
+}
+
+// a configuration reply has come in whole: a download is done, or goes on to the formulas
+static void watch_reply(void) {
+    tHakenDevice d = haken_midi_device();
+    char         text[128];
+
+    if (gWatch.kind != eWatchDownload) {
+        return;
+    }
+
+    if ((gBuffer == eBufferOurs) && gFormulasAsked) {
+        uint8_t  formulas[HAKEN_FORMULAS];
+        uint32_t count = subtractive_formula_list(formulas);
+
+        watch_formulas(formulas, count, haken_midi_scheduled(), haken_midi_scheduled());
+        return;
+    }
+    snprintf(text, sizeof(text), "Read \"%s\"%s", (d.presetName[0] != '\0') ? d.presetName : "?",
+             (gBuffer == eBufferOurs) ? "" : ": not a subtractive layout");
+    watch_finish(true, text);
+}
+
+static uint32_t formulas_back(const tHakenPreset * p) {
+    uint32_t back = 0;
+
+    for (uint32_t i = 0; i < gWatch.formulaCount; i++) {
+        back += p->formulaRead[gWatch.formulas[i]] ? 1 : 0;
+    }
+
+    return back;
+}
+
+static double send_fraction(uint64_t sent) {
+    uint64_t total = gWatch.sendTo - gWatch.sendFrom;
+
+    if (total == 0) {
+        return 1.0;
+    }
+    return (sent <= gWatch.sendFrom) ? 0.0 : ((double)(sent - gWatch.sendFrom) / (double)total);
+}
+
+// notes §16: every loop - the stage, how far it has got, and the timeouts
+static void follow_transfer(void) {
+    static tHakenPreset preset;
+    char                text[160];
+    char                round[32] = "";
+    uint64_t            sent      = haken_midi_sent();
+    double              now       = now_s();
+
+    if (gWatch.kind == eWatchNone) {
+        return;
+    }
+
+    if (!haken_midi_device().connected) {
+        watch_finish(false, "The instrument went away");
+        return;
+    }
+
+    if (gWatch.round > 1) {
+        snprintf(round, sizeof(round), "Round %u: ", (unsigned)gWatch.round);
+    }
+    bool                upload    = gWatch.kind == eWatchUpload;
+
+    if (gWatch.stage == eWatchSending) {
+        if (upload && (sent < gWatch.sendTo)) {
+            snprintf(text, sizeof(text), "%sSending %s: %llu of %llu messages", round, (gWatch.round > 1) ? "what is missing" : "the layout",
+                     (unsigned long long)(sent - ((sent < gWatch.sendFrom) ? sent : gWatch.sendFrom)), (unsigned long long)(gWatch.sendTo - gWatch.sendFrom));
+            transfer_stage(text, send_fraction(sent));
+        } else if (upload && (sent < gWatch.requestAt)) {
+            double left = haken_midi_queue_seconds();
+
+            snprintf(text, sizeof(text), "%sSent; letting the Osmose settle before checking (%.0f s)", round, left + 0.5);
+            transfer_stage(text, 1.0 - (left / (CHECK_PAUSE_MS / 1000.0)));
+        } else {
+            uint32_t received = haken_midi_device().received;
+
+            if (!gWatch.requestGone && (sent >= gWatch.requestAt)) {
+                gWatch.requestGone       = true;
+                gWatch.requestGoneAt     = now;
+                gWatch.receivedAtRequest = received;
+            }
+            uint32_t got      = gWatch.requestGone ? (received - gWatch.receivedAtRequest) : 0;
+
+            snprintf(text, sizeof(text), "%s%s: %u messages back", round, upload ? "Reading back to check" : "Reading the configuration", (unsigned)got);
+            transfer_stage(text, (gReplySize > 0) ? ((got >= gReplySize) ? 0.97 : (0.97 * got / gReplySize)) : -1.0);
+
+            if (gWatch.requestGone && ((now - gWatch.requestGoneAt) > REPLY_TIMEOUT_S)) {
+                watch_finish(false, (got == 0) ? "No reply from the Osmose" : "The Osmose's reply never finished");
+            }
+        }
+        return;
+    }
+
+    if (sent < gWatch.sendTo) {
+        snprintf(text, sizeof(text), "Sending the values: %llu of %llu messages", (unsigned long long)(sent - ((sent < gWatch.sendFrom) ? sent : gWatch.sendFrom)),
+                 (unsigned long long)(gWatch.sendTo - gWatch.sendFrom));
+        transfer_stage(text, send_fraction(sent));
+        gWatch.formulaAt = now;
+        return;
+    }
+    haken_midi_preset(&preset);
+    uint32_t back = formulas_back(&preset);
+
+    if (back != gWatch.formulasBack) {
+        gWatch.formulasBack = back;
+        gWatch.formulaAt    = now;
+    }
+    snprintf(text, sizeof(text), "%s formulas: %u of %u back", upload ? "Checking" : "Reading", (unsigned)back, (unsigned)gWatch.formulaCount);
+    transfer_stage(text, (gWatch.formulaCount > 0) ? ((double)back / gWatch.formulaCount) : 1.0);
+
+    if (!upload && !gFormulasAsked) {
+        snprintf(text, sizeof(text), "Read \"%s\"", haken_midi_device().presetName);
+        watch_finish(true, text);
+    } else if (upload && (gFormulaChecks == 0) && !gFormulasVerifying) {
+        if (gWatch.formulasLost > 0) {
+            snprintf(text, sizeof(text), "In, but %u formulas still differed and were sent once more, unchecked", (unsigned)gWatch.formulasLost);
+            watch_finish(false, text);
+        } else {
+            watch_finish(true, "Done: the layout is in and every formula checked");
+        }
+    } else if ((now - gWatch.formulaAt) > FORMULA_TIMEOUT_S) {
+        snprintf(text, sizeof(text), "%u of %u formulas never came back", (unsigned)(gWatch.formulaCount - back), (unsigned)gWatch.formulaCount);
+        watch_finish(false, text);
+    }
+}
+
 // notes §15: a new sound - every control at its default, not what the panel last read from another sound
 void osmoser_send_fresh_template(void) {
     panel_reset();
@@ -134,9 +373,13 @@ void osmoser_send_fresh_template(void) {
 }
 
 void osmoser_send_template(void) {
+    uint64_t from = haken_midi_scheduled();
+
     subtractive_send_template();
+    watch_begin(eWatchUpload, "Sending the subtractive template to the Osmose", from);
     haken_midi_pause(CHECK_PAUSE_MS);
     haken_midi_request_config();
+    watch_request();
     gTemplateChecks  = 4;
     gTemplatePending = true;
 }
@@ -195,6 +438,9 @@ static void check_formulas(const tHakenPreset * p) {
             }
 
             gFormulasVerifying = true;
+            gWatch.formulaAt   = now_s();
+        } else {
+            gWatch.formulasLost = wrong;
         }
     } else {
         gFormulaChecks = 0;
@@ -211,6 +457,7 @@ static void follow_edit_buffer(void) {
 
     if (p->serial != gSeenSerial) {
         gSeenSerial = p->serial;
+        watch_reply_size();
         gLastPreset = *p;                 // notes §13: what a block switch is worked out against
         gBuffer     = (gTemplatePending ? subtractive_matches_intended(p) : subtractive_matches(p)) ? eBufferOurs : eBufferOther;
 
@@ -223,9 +470,13 @@ static void follow_edit_buffer(void) {
 
             if ((gBuffer == eBufferOther) && (gTemplateChecks > 0)) {   // incomplete: once more
                 fprintf(stderr, "Osmoser: the template did not all land; sending what is missing\n");
+                uint64_t from = haken_midi_scheduled();
+
                 subtractive_send_missing(p);
+                watch_round(from, haken_midi_scheduled());
                 haken_midi_pause(CHECK_PAUSE_MS); // notes §10: ask once the routing cells have settled
                 haken_midi_request_config();      // up to three rounds: each can meet a deaf spell of its own
+                watch_request();
             } else {
                 gTemplateChecks = 0;
             }
@@ -236,10 +487,19 @@ static void follow_edit_buffer(void) {
             gTemplatePending = false;
             gFormulaChecks   = 2;
             landed           = true;
+            uint64_t from = haken_midi_scheduled();
+
             subtractive_send_values();                         // notes §10: the panel's values, not the instrument's back
+            uint8_t  all[HAKEN_FORMULAS];
+
+            watch_formulas(all, subtractive_layout_formulas(all), from, haken_midi_scheduled());
             fprintf(stderr, "Osmoser: the template is in; sending its values and checking its formulas\n");
         } else if (gTemplatePending && (gTemplateChecks == 0)) {
             gTemplatePending = false;
+            char text[96];
+
+            snprintf(text, sizeof(text), "The layout did not all land after %u rounds: send it again", (unsigned)gWatch.round);
+            watch_finish(false, text);   // notes §16
         }
         panel_set_available(0, gBuffer == eBufferOurs);
 
@@ -268,6 +528,7 @@ static void follow_edit_buffer(void) {
                 gFormulasVerifying = true;
             }
         }
+        watch_reply();
         synthlib_request_redraw();
     }
 
@@ -499,6 +760,7 @@ void init_graphics(void) {
     panel_init(kModes, sizeof(kModes) / sizeof(kModes[0]), &(const tPanelHost){
         .changed = subtractive_changed, .text = subtractive_text, .unavailable = on_unavailable_press,
     });
+    transfer_init();
 }
 
 void do_graphics_loop(void) {
@@ -510,6 +772,7 @@ void do_graphics_loop(void) {
         synthlib_popups_tick();
         autosend_if_asked();
         follow_edit_buffer();
+        follow_transfer();
         subtractive_tick();
 
         static bool laterDone = false;   // notes §5: a test aid - switch blocks once our layout is in
@@ -523,9 +786,13 @@ void do_graphics_loop(void) {
 
         if (subtractive_take_layout_change()) {   // a block switched on or off - notes §13
             if (gBuffer == eBufferOurs) {
+                uint64_t from = haken_midi_scheduled();
+
                 subtractive_change_layout(&gLastPreset);
+                watch_begin(eWatchUpload, "Changing the layout on the Osmose", from);
                 haken_midi_pause(CHECK_PAUSE_MS);
                 haken_midi_request_config();
+                watch_request();
                 gTemplateChecks  = 4;
                 gTemplatePending = true;
             } else {

@@ -69,6 +69,9 @@ void haken_midi_disconnect(void);
 uint32_t haken_midi_port_names(char names[][HAKEN_PORT_MAX], uint32_t max);
 bool haken_midi_send(const tHakenMessage * m);
 void haken_midi_pause(double ms);         // delay whatever is sent next
+uint64_t haken_midi_scheduled(void);      // notes §11: messages handed to haken_midi_send() so far
+uint64_t haken_midi_sent(void);           // of those, the ones whose time has come
+double haken_midi_queue_seconds(void);    // until the last one scheduled (or the end of a pause) is due
 void haken_midi_request_config(void);
 void haken_midi_keepalive(void);          // "Editor is here", once a second
 bool haken_midi_preset_changed(void);     // the instrument announced a new preset since last asked

@@ -49,3 +49,12 @@ Osmoser does the same.
 
 Moves the next send's timestamp on, so whatever is sent next waits that long after the last message scheduled.
 For the instrument's deaf spells after a rewiring (subtractive.c notes §27).
+
+## 11. Counting what has gone out
+
+Every send is scheduled by time stamp (§3), so `haken_midi_send()` returns long before its messages leave. Each
+send is recorded as a segment - its first message's time, its size and the count before it - in a ring of 1024, and
+`haken_midi_sent()` counts the messages whose time has come: within the newest segment that has started, one
+message per SEND_GAP_MS. Pauses (§9) fall between segments, so they hold the count rather than skew it. Everything
+older than the ring has gone. `haken_midi_queue_seconds()` is the time until the last scheduled message (or the end
+of a pause) is due. Both are called only from the UI thread, which is also the only one that sends.

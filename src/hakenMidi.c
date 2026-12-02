@@ -410,7 +410,20 @@ uint32_t haken_midi_port_names(char names[][HAKEN_PORT_MAX], uint32_t max) {
 }
 
 // notes §3: one message every SEND_GAP_MS, scheduled by timestamp so nothing waits here, and in order
-static uint64_t gNextSendAt;   // host time the next message may go
+static uint64_t     gNextSendAt; // host time the next message may go
+
+// notes §11: each send's start and size, so the messages already gone can be counted
+#define SEND_SEGMENTS    (1024)
+
+typedef struct {
+    uint64_t start;            // host time of its first message
+    uint32_t count;
+    uint64_t before;           // messages scheduled before it
+} tSendSegment;
+
+static tSendSegment gSegments[SEND_SEGMENTS];
+static uint32_t     gSegmentNext;
+static uint64_t     gScheduled;
 
 static uint64_t host_ticks(double ms) {
     static mach_timebase_info_data_t tb;
@@ -434,6 +447,11 @@ bool haken_midi_send(const tHakenMessage * m) {
     if (gNextSendAt < now) {
         gNextSendAt = now;
     }
+    gSegments[gSegmentNext] = (tSendSegment){
+        gNextSendAt, m->length / 3, gScheduled
+    };
+    gSegmentNext            = (gSegmentNext + 1) % SEND_SEGMENTS;
+    gScheduled             += m->length / 3;
 
     while (sent < m->length) {
         MIDIPacketList * list   = (MIDIPacketList *)buffer;
@@ -458,6 +476,42 @@ void haken_midi_pause(double ms) {
         gNextSendAt = now;
     }
     gNextSendAt += host_ticks(ms);
+}
+
+uint64_t haken_midi_scheduled(void) {
+    return gScheduled;
+}
+
+// notes §11
+uint64_t haken_midi_sent(void) {
+    uint64_t now = mach_absolute_time();
+    uint64_t gap = host_ticks(SEND_GAP_MS);
+
+    for (uint32_t k = 1; k <= SEND_SEGMENTS; k++) {
+        const tSendSegment * s = &gSegments[(gSegmentNext + SEND_SEGMENTS - k) % SEND_SEGMENTS];
+
+        if (s->count == 0) {
+            return s->before;
+        }
+
+        if (now >= s->start) {
+            uint64_t gone = ((now - s->start) / gap) + 1;
+
+            return s->before + ((gone < s->count) ? gone : s->count);
+        }
+
+        if (k == SEND_SEGMENTS) {
+            return s->before;
+        }
+    }
+
+    return gScheduled;
+}
+
+double haken_midi_queue_seconds(void) {
+    uint64_t now = mach_absolute_time();
+
+    return (gNextSendAt > now) ? ((double)(gNextSendAt - now) / (double)host_ticks(1000.0)) : 0.0;
 }
 
 bool haken_midi_preset_changed(void) {
