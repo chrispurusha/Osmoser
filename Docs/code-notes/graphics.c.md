@@ -110,6 +110,9 @@ does, not from a guess:
   values going out and the formulas coming back for checking (§12), k of N. Each round of "what is missing" (§10)
   says so. It fails when the layout has not landed after the last round, or when formulas still differed when the
   checks ran out (they were sent once more, unchecked).
+  The values can sit behind a pause still running when the read-back answers (a bank change's or a routing cell's,
+  subtractive.c notes §27), and the count stayed at 0 meanwhile, which looked stuck; the wait now shows as its own
+  countdown, from the time left in the queue when the values were scheduled (2026-12-03).
 - **Download**: a configuration request from Instrument > Read Current Preset, from connecting, or because the
   instrument announced another preset (§11); then, on our layout, the formulas the read-back asks for. The
   re-read when the window comes to the front is not shown: it would put the pop-up up at every click into the window.

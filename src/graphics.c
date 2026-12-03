@@ -24,6 +24,7 @@
 #include <GLFW/glfw3.h>
 #pragma clang diagnostic pop
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -158,6 +159,7 @@ static struct {
     uint32_t    formulasBack;
     double      formulaAt;          // when the last formula came back, or the stage began
     uint32_t    formulasLost;       // notes §12: still wrong when the checks ran out
+    double      valuesDueAt;        // notes §16: when the first value leaves, behind a pause still running
 }               gWatch;
 
 static uint32_t gReplySize;          // messages in the last whole configuration reply: the next one's estimate
@@ -333,6 +335,13 @@ static void follow_transfer(void) {
         return;
     }
 
+    if ((sent <= gWatch.sendFrom) && (now < gWatch.valuesDueAt)) {   // notes §16: not stuck - a pause runs first
+        snprintf(text, sizeof(text), "Waiting for the Osmose before sending the values (%.0f s)", ceil(gWatch.valuesDueAt - now));
+        transfer_stage(text, 0.0);
+        gWatch.formulaAt = now;
+        return;
+    }
+
     if (sent < gWatch.sendTo) {
         snprintf(text, sizeof(text), "Sending the values: %llu of %llu messages", (unsigned long long)(sent - ((sent < gWatch.sendFrom) ? sent : gWatch.sendFrom)),
                  (unsigned long long)(gWatch.sendTo - gWatch.sendFrom));
@@ -484,15 +493,17 @@ static void follow_edit_buffer(void) {
         bool landed = false;
 
         if (gTemplatePending && (gBuffer == eBufferOurs)) {   // notes §12: the cells are in; now the formulas
-            gTemplatePending = false;
-            gFormulaChecks   = 2;
-            landed           = true;
+            gTemplatePending   = false;
+            gFormulaChecks     = 2;
+            landed             = true;
             uint64_t from = haken_midi_scheduled();
+            double   due  = now_s() + haken_midi_queue_seconds();
 
             subtractive_send_values();                         // notes §10: the panel's values, not the instrument's back
             uint8_t  all[HAKEN_FORMULAS];
 
             watch_formulas(all, subtractive_layout_formulas(all), from, haken_midi_scheduled());
+            gWatch.valuesDueAt = due;
             fprintf(stderr, "Osmoser: the template is in; sending its values and checking its formulas\n");
         } else if (gTemplatePending && (gTemplateChecks == 0)) {
             gTemplatePending = false;
