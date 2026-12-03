@@ -89,6 +89,9 @@ static void popup_render(void) {
     double     y        = box.coord.y + TITLE_H + PAD;
     double     barW     = box.size.w - (2.0 * PAD);
 
+    if (!popup_active()) {   // notes §4: the registry draws every pop-up, open or not
+        return;
+    }
     gShown   = true;
     draw_panel_chrome(mainArea, box, TITLE_H, gTitle);
 
@@ -117,6 +120,7 @@ static void popup_render(void) {
 static void dismiss_if_finished(void) {
     if ((gState == eTransferFailed) || (gState == eTransferDone)) {
         gState = eTransferNone;
+        synthlib_request_redraw();
     }
 }
 
