@@ -28,3 +28,7 @@ menus and alerts (layer 150), so a menu opened over it, or the Replace question,
 to return at once when it is down (the library's own pop-ups all do). The first version of this one did not check,
 so once a transfer ended its last box went on being drawn for good, on uploads and reads alike. The draw now starts
 with `popup_active()`.
+
+## 5. OSMOSER_TIMING
+
+A test aid (2026-12-03): with `OSMOSER_TIMING=1` each stage of a transfer is logged to stderr as it starts, with the seconds since the transfer began - the stage being the text up to its first colon or bracket, so a count ticking up is not logged each time. For timing an upload phase by phase.

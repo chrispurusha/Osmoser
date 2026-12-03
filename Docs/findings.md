@@ -266,3 +266,30 @@ a sensitivity control first (built, §53). Strike velocity is parked.
   3/6/12 gave -76..-89, and 4 with nothing else playing -79..-94 (clk_interp_*.wav). The attack still reaches
   full level within a few ms.
 - **Post 127 distorts with high resonance** (owner): the default is now 100.
+
+## Upload timing (2026-12-03)
+
+Timed with `OSMOSER_TIMING=1 OSMOSER_AUTOSEND=1 OSMOSER_PORT="Osmose 49 haken"` (transfer.c notes §5), one whole
+template upload, layout 23:
+
+| Stage | Time |
+|---|---|
+| Layout, 3282 messages at 1.1 ms, then the 4 s settle (`CHECK_PAUSE_MS`) | 0 - 5.8 s |
+| The read-back shows **0 matrix cells** (layout has 26): round 2 sends "what is missing", 220 messages, every cell paced 300 ms (`MEND_CELL_PAUSE_MS`) plus the bank pause | 5.8 - 8.9 s |
+| Another reply (not round 2's own request) shows the layout **is** in; the values are scheduled behind round 2's pauses still in the queue | 8.9 - 25.9 s, 17 s waiting |
+| Values (94 messages) and the 37 formulas checked | 25.9 - 28.3 s |
+
+Total 28.3 s. Reading: the first read-back is a false negative - the instrument answers before it has settled,
+with an empty matrix, though the layout had landed - and the needless mend then holds up the values for 17 s.
+Ideas, in order of payoff:
+1. A read-back with an EMPTY matrix while a template is landing: ask again after a short wait rather than mend.
+2. When the layout is found in, drop what is still queued for the mend (CoreMIDI `MIDIFlushOutput` on the
+   destination, with hakenMidi's sent/scheduled counts brought into line) so the values go at once.
+3. Then the 4 s settle itself: poll with requests instead of one fixed wait.
+
+A second run gave the same pattern at 30.8 s. **Idea 1 built** (graphics.c notes §10a: an empty matrix while a
+template is being checked is asked for again after 1.5 s, `EMPTY_REASK_MS`, instead of mended): the re-ask found
+the layout in, no mend was sent, and the whole upload took **18.7 s** (layout 0 - 5.8 s, re-ask and settle to
+8.95 s, the values' own 5 s wait to 13.8 s, values and 37 formulas checked by 18.7 s). Ideas 2 and 3 are still
+open; the remaining 5 s before the values is the deaf spell after routing cells, so idea 3 (polling) is the next
+saving.

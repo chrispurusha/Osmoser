@@ -7,6 +7,7 @@ to `todo.md`.
 - Play across the keyboard: both oscillators at concert pitch everywhere; Octave and Semi as marked
 - WaveBank template (2026-12-01) by ear: each Wave, PW on SQUARE, Voices 1-5 with Detune, Osc 1/2 and Noise levels, every filter Type and Slope, the two ladders, Cutoff 20 Hz-10 kHz and Resonance
 - The template is recognised after one send and one mend (log: "sending what is missing" at most once)
+- Upload from the app by hand (2026-12-03, empty-matrix re-ask): about 19 s, the countdown before the values short, no "sending what is missing" when the layout landed; a few uploads in a row
 - No clicks by hand: note-off (fixed 12-01), fast repeated notes, chords past 4 voices (voice stealing at polyphony 4), pressure changes while holding (the gate formula has interpolation 0)
 - The Osmose's own knobs i-vi move Cutoff, Resonance, Env Amt, Detune, Osc 1, Osc 2; does the Osmose show the ConText names; does the panel follow a knob turn
 - Voices down (e.g. 3 to 1) live: the cleared cells go and the layout is still recognised

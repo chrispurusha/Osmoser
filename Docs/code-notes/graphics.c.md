@@ -66,6 +66,14 @@ Once it has landed the panel's values are sent again (they can be lost in a deaf
 back: after our own template the panel holds the truth. Reading the instrument's values back at that point is what
 once showed Delay Mix 0 on a sound whose delay was audible.
 
+## 10a. An empty read-back is asked again
+
+Timed 2026-12-03 (findings, "Upload timing"): the first read-back after a template came back with no matrix cell
+at all, though the layout had landed - a reply a moment later showed it whole. Taking it at its word sent round 2's
+mend, 220 messages paced 300 ms a cell, and the values then waited 17 s behind it. A read-back with an empty matrix
+while a template is landing now asks again 1.5 s later instead; it still uses up one of the three checks, so a
+template that truly did not land is mended on the next.
+
 ## 11. `keep_in_touch()`
 
 Runs every loop (at least every quarter second): the keepalive once a second while connected, and a configuration

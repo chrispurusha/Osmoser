@@ -5,6 +5,8 @@ built-but-unchecked work in `to-test.md`.
 
 ## Next
 
+- Upload speed (2026-12-03, findings "Upload timing"): 30 s down to 18.7 s by re-asking on an empty matrix (built, timed once) - next flush a mend once the layout is found in, then poll instead of the fixed 4 s settle and the 5 s wait before the values
+
 - Subtractive: Z (pressure) and velocity on the amp envelope; key tracking on the cutoff; a negative filter envelope amount
 - Subtractive: envelope curves (SG gentle/steep shapes) and attacks under 10 ms (W x1000 or a second multiplier)
 - Subtractive: the phase generator (7 SAWS) sounded nearly a sine, yet HakenMidi.h says OscFilOpt 0 IS sum of seven - find out why

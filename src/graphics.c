@@ -123,6 +123,20 @@ static const char * state_text(void) {
 
 // notes §10: a template send is checked by the next configuration reply, and sent once more if it did not land
 #define CHECK_PAUSE_MS    (4000.0)   // notes §10
+#define EMPTY_REASK_MS    (1500.0)   // notes §10a
+
+// notes §10a: a read-back with no matrix cell at all - the instrument answered before it had settled
+static bool matrix_empty(const tHakenPreset * p) {
+    for (uint32_t r = 0; r < HAKEN_ROWS; r++) {
+        for (uint32_t c = 0; c < HAKEN_COLUMNS; c++) {
+            if (p->matrix[r][c] != 0) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
 static int          gTemplateChecks;     // replies still to check: 2 after a send, 1 after the retry
 static int          gFormulaChecks;      // notes §12: rounds of formula checking still to do after a template
 static bool         gFormulasVerifying;
@@ -477,7 +491,12 @@ static void follow_edit_buffer(void) {
         if (gTemplateChecks > 0) {
             gTemplateChecks--;
 
-            if ((gBuffer == eBufferOther) && (gTemplateChecks > 0)) {   // incomplete: once more
+            if ((gBuffer == eBufferOther) && (gTemplateChecks > 0) && matrix_empty(p)) {   // notes §10a: not settled yet
+                fprintf(stderr, "Osmoser: an empty matrix came back - asking again rather than mending\n");
+                haken_midi_pause(EMPTY_REASK_MS);
+                haken_midi_request_config();
+                watch_request();
+            } else if ((gBuffer == eBufferOther) && (gTemplateChecks > 0)) {   // incomplete: once more
                 fprintf(stderr, "Osmoser: the template did not all land; sending what is missing\n");
                 uint64_t from = haken_midi_scheduled();
 

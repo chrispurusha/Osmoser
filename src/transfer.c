@@ -25,6 +25,7 @@
 #pragma clang diagnostic pop
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "transfer.h"
@@ -189,6 +190,12 @@ void transfer_stage(const char * text, double fraction) {
     }
 
     if ((strcmp(text, gText) != 0) || (fraction != gFraction)) {
+        // notes §5: OSMOSER_TIMING=1 logs each stage as it starts - the text up to its first ':' or '('
+        size_t was = strcspn(gText, ":("), is = strcspn(text, ":(");
+
+        if ((getenv("OSMOSER_TIMING") != NULL) && ((was != is) || (strncmp(gText, text, is) != 0))) {
+            fprintf(stderr, "Osmoser: %7.2f s  %s\n", glfwGetTime() - gBeganAt, text);
+        }
         snprintf(gText, sizeof(gText), "%s", text);
         gFraction = fraction;
         synthlib_request_redraw();
