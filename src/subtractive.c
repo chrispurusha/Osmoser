@@ -274,7 +274,7 @@ static bool          gLaidOut = false;
 #define REWIRE_PAUSE_MS           (800.0)  // notes §27
 #define MEND_CELL_PAUSE_MS        (300.0)  // notes §27
 #define TEMPLATE_CELL_PAUSE_MS    (30.0)
-#define BANK_PAUSE_MS             (2000.0) // notes §27: the bank types reallocate the delay memory
+#define BANK_PAUSE_MS             (500.0)  // notes §27: the bank types reallocate the delay memory
 #define MAT_POKE_POLY             (39)
 #define MAT_POKE_MONO_FUNC        (46)
 #define MAT_POKE_EXPANDABLE       (11)     // idOkExpPoly

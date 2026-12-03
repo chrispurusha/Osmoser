@@ -304,3 +304,9 @@ everything still queued is flushed, so the values go at once; a queued stage rea
 to go". Two runs: **11.1 s** each, no mend, and the value check (graphics.c notes §17: a read-back 3 s later) found
 0 of 83 controls differing - nothing lost by sending the values straight after the routing cells. Down from about
 30 s. What is left is the layout itself: two 2 s bank pauses and 3282 messages at 1.1 ms.
+
+`BANK_PAUSE_MS` 2000 -> 500 (one run, same day): **8.1 s**, layout in at the first check, value check 0 of 83
+differing. One run only - if a bank type change is ever lost, put it back. The way to go further is to wait for
+an answer rather than a time: the clear is already answered by the instrument's own configuration report, and a
+configuration request re-asked every few hundred ms is answered only once the instrument listens again (timeout,
+three tries, then the old fixed wait).

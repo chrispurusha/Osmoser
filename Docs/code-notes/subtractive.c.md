@@ -220,6 +220,8 @@ The bank types (with Bank C the summed delay and its memory size, §33) realloca
 by 2 s; the mend sends them only if the read-back shows them wrong, since re-sending them deafened the instrument
 just as the missing cells arrived.
 
+Addendum 2026-12-03: `BANK_PAUSE_MS` is 500 ms, down from 2000, after one upload with the value check (graphics.c notes §17) showing nothing lost. Put it back if a bank type change is ever lost.
+
 ## 28. `subtractive_send_missing()`
 
 After a template, the configuration reply is checked; if it does not match, only what it shows missing is sent:

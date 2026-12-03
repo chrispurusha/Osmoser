@@ -5,7 +5,7 @@ built-but-unchecked work in `to-test.md`.
 
 ## Next
 
-- Upload speed (2026-12-03, findings "Upload timing"): 30 s down to 11.1 s (unasked replies ignored, queue flushed once the layout is in). What is left is the layout: the two 2 s bank pauses (`BANK_PAUSE_MS`) - try shorter, with the value check (`OSMOSER_TIMING=1`) as the test
+- Upload speed (2026-12-03, findings "Upload timing"): 30 s down to 8.1 s (bank pauses 500 ms, one run). Next: replace fixed waits with answers - wait for the instrument's report after the clear; poll with configuration requests after bank changes and mended cells (timeout, three tries, then the fixed wait); try without the 30 ms per layout cell, value check (`OSMOSER_TIMING=1`) as the test
 
 - Subtractive: Z (pressure) and velocity on the amp envelope; key tracking on the cutoff; a negative filter envelope amount
 - Subtractive: envelope curves (SG gentle/steep shapes) and attacks under 10 ms (W x1000 or a second multiplier)
