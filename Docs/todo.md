@@ -5,6 +5,7 @@ built-but-unchecked work in `to-test.md`.
 
 ## Next
 
+- NEXT SESSION (owner, 2026-12-03): switching on Osc 3 or the Delay silences the Osmose until a patch is reloaded - check the block-switch path (subtractive_change_layout, notes §13/§44) against a full template send; likely a bank type change or routing cell lost to a deaf spell, or BANK_PAUSE_MS now 500 (try 2000 first)
 - Upload speed (2026-12-03, findings "Upload timing"): 30 s down to 8.1 s (bank pauses 500 ms, one run). Next: replace fixed waits with answers - wait for the instrument's report after the clear; poll with configuration requests after bank changes and mended cells (timeout, three tries, then the fixed wait); try without the 30 ms per layout cell, value check (`OSMOSER_TIMING=1`) as the test
 
 - Subtractive: Z (pressure) and velocity on the amp envelope; key tracking on the cutoff; a negative filter envelope amount
