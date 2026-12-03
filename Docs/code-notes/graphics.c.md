@@ -74,6 +74,17 @@ mend, 220 messages paced 300 ms a cell, and the values then waited 17 s behind i
 while a template is landing now asks again 1.5 s later instead; it still uses up one of the three checks, so a
 template that truly did not land is mended on the next.
 
+## 10b. Replies nobody asked for, and dropping what is queued
+
+The instrument sends its configuration by itself while a template goes in: once just after the clear (an empty
+matrix) and again once the last routing cells have landed (2026-12-03, "Upload timing" in findings). Both arrive
+long before the check Osmoser asked for, which waits behind the whole layout and the 4 s settle. The first used to
+be taken as the check's answer and started a needless mend; §10a's re-ask covered it only partly. Now a "not ours"
+configuration that comes before the check has gone out is logged and otherwise ignored - it uses up no check and
+starts no mend. A configuration showing the template whole is taken whenever it comes: it is the instrument's
+current state, and the routing cells go last, so a whole layout means the whole send is in. Everything still queued
+then - the settle pause, the check's request, a mend - is dropped (hakenMidi.c notes §12) and the values go at once.
+
 ## 11. `keep_in_touch()`
 
 Runs every loop (at least every quarter second): the keepalive once a second while connected, and a configuration
@@ -134,3 +145,14 @@ the test. A transfer also fails if the port goes away.
 
 `OSMOSER_PORT=<part of a name>` (main.c) connects to that port at start instead of the first haken port: with a
 virtual port it tests all this without opening the instrument's own.
+
+Addendum 2026-12-03: a stage whose messages are queued behind earlier ones used to read "0 of N" until the queue
+reached them, which looked stuck. It now reads "Waiting for K earlier messages to go", K counting down.
+
+## 17. The value check (a test aid)
+
+With `OSMOSER_TIMING` set, 3 s after an upload has finished Osmoser asks for the configuration once more and,
+when it comes, reads it into the panel, logs every control whose value differs from what the panel had sent, and
+puts the panel back. It shows whether values sent straight after the routing cells (§10b) landed or were lost to
+the instrument's deaf spell. Some controls may not survive a round trip exactly; a value lost reads as a large
+difference, often back to the instrument's old one.

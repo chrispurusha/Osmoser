@@ -508,6 +508,22 @@ uint64_t haken_midi_sent(void) {
     return gScheduled;
 }
 
+// notes §12: drop everything still queued; the count of what was sent stays true
+void haken_midi_flush(void) {
+    uint64_t sent = haken_midi_sent();
+
+    if (gDest != 0) {
+        MIDIFlushOutput(gDest);
+    }
+    memset(gSegments, 0, sizeof(gSegments));
+    gSegments[0] = (tSendSegment){
+        0, 0, sent
+    };
+    gSegmentNext = 1;
+    gScheduled   = sent;
+    gNextSendAt  = mach_absolute_time();
+}
+
 double haken_midi_queue_seconds(void) {
     uint64_t now = mach_absolute_time();
 

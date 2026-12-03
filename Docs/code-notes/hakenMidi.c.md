@@ -58,3 +58,11 @@ send is recorded as a segment - its first message's time, its size and the count
 message per SEND_GAP_MS. Pauses (§9) fall between segments, so they hold the count rather than skew it. Everything
 older than the ring has gone. `haken_midi_queue_seconds()` is the time until the last scheduled message (or the end
 of a pause) is due. Both are called only from the UI thread, which is also the only one that sends.
+
+## 12. `haken_midi_flush()`
+
+Drops every message still waiting for its time stamp (CoreMIDI's `MIDIFlushOutput` on the destination) and brings
+the counts into line: what had gone by then is both the sent and the scheduled count, and the next send starts now.
+Used when a check finds the template already in while a mend or a settling pause is still queued (graphics.c notes
+§10b). A flush can cut a matrix cell between its Row, Column and Value messages; that is harmless, since every cell
+sends its own Row and Column again.

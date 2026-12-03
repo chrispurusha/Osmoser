@@ -293,3 +293,14 @@ the layout in, no mend was sent, and the whole upload took **18.7 s** (layout 0 
 8.95 s, the values' own 5 s wait to 13.8 s, values and 37 formulas checked by 18.7 s). Ideas 2 and 3 are still
 open; the remaining 5 s before the values is the deaf spell after routing cells, so idea 3 (polling) is the next
 saving.
+
+**Why the read-back was "false"** (same day): it was never the answer to Osmoser's check. The instrument sends
+its configuration by itself during a template - once just after the clear (empty matrix, about 5.8 s) and again
+once the last routing cells land (about 8.9 s) - while Osmoser's own request still waited behind the layout and the
+4 s settle. The same queueing made the pop-up read "0 of N" for whole stages: their messages were scheduled behind
+earlier ones. Fixed (graphics.c notes §10b, §16 addendum; hakenMidi.c notes §12): a "not ours" configuration
+arriving before the check has gone is ignored; one showing the template whole is taken when it comes and
+everything still queued is flushed, so the values go at once; a queued stage reads "Waiting for K earlier messages
+to go". Two runs: **11.1 s** each, no mend, and the value check (graphics.c notes §17: a read-back 3 s later) found
+0 of 83 controls differing - nothing lost by sending the values straight after the routing cells. Down from about
+30 s. What is left is the layout itself: two 2 s bank pauses and 3282 messages at 1.1 ms.

@@ -176,7 +176,9 @@ static struct {
     double      valuesDueAt;        // notes §16: when the first value leaves, behind a pause still running
 }               gWatch;
 
-static uint32_t gReplySize;          // messages in the last whole configuration reply: the next one's estimate
+static uint32_t gReplySize;         // messages in the last whole configuration reply: the next one's estimate
+static double   gVerifyAt;          // notes §17
+static bool     gVerifyWanted;
 
 static double now_s(void) {
     return glfwGetTime();
@@ -305,6 +307,12 @@ static void follow_transfer(void) {
     uint64_t            sent      = haken_midi_sent();
     double              now       = now_s();
 
+    if ((gVerifyAt > 0.0) && (now >= gVerifyAt)) {   // notes §17
+        gVerifyAt     = 0.0;
+        gVerifyWanted = true;
+        haken_midi_request_config();
+    }
+
     if (gWatch.kind == eWatchNone) {
         return;
     }
@@ -320,7 +328,10 @@ static void follow_transfer(void) {
     bool                upload    = gWatch.kind == eWatchUpload;
 
     if (gWatch.stage == eWatchSending) {
-        if (upload && (sent < gWatch.sendTo)) {
+        if (upload && (sent < gWatch.sendFrom)) {   // notes §16: queued behind what went before
+            snprintf(text, sizeof(text), "%sWaiting for %llu earlier messages to go", round, (unsigned long long)(gWatch.sendFrom - sent));
+            transfer_stage(text, 0.0);
+        } else if (upload && (sent < gWatch.sendTo)) {
             snprintf(text, sizeof(text), "%sSending %s: %llu of %llu messages", round, (gWatch.round > 1) ? "what is missing" : "the layout",
                      (unsigned long long)(sent - ((sent < gWatch.sendFrom) ? sent : gWatch.sendFrom)), (unsigned long long)(gWatch.sendTo - gWatch.sendFrom));
             transfer_stage(text, send_fraction(sent));
@@ -356,6 +367,13 @@ static void follow_transfer(void) {
         return;
     }
 
+    if (sent < gWatch.sendFrom) {   // notes §16: queued behind what went before
+        snprintf(text, sizeof(text), "Waiting for %llu earlier messages to go", (unsigned long long)(gWatch.sendFrom - sent));
+        transfer_stage(text, 0.0);
+        gWatch.formulaAt = now;
+        return;
+    }
+
     if (sent < gWatch.sendTo) {
         snprintf(text, sizeof(text), "Sending the values: %llu of %llu messages", (unsigned long long)(sent - ((sent < gWatch.sendFrom) ? sent : gWatch.sendFrom)),
                  (unsigned long long)(gWatch.sendTo - gWatch.sendFrom));
@@ -382,6 +400,10 @@ static void follow_transfer(void) {
             watch_finish(false, text);
         } else {
             watch_finish(true, "Done: the layout is in and every formula checked");
+
+            if (getenv("OSMOSER_TIMING") != NULL) {   // notes §17
+                gVerifyAt = now + 3.0;
+            }
         }
     } else if ((now - gWatch.formulaAt) > FORMULA_TIMEOUT_S) {
         snprintf(text, sizeof(text), "%u of %u formulas never came back", (unsigned)(gWatch.formulaCount - back), (unsigned)gWatch.formulaCount);
@@ -472,6 +494,29 @@ static void check_formulas(const tHakenPreset * p) {
 }
 
 // notes §7: a new configuration reply decides the page's state; formula replies fill in the rest
+// notes §17: OSMOSER_TIMING=1 - a test aid: after an upload, does the instrument hold every value the panel sent?
+
+static void verify_values(const tHakenPreset * p) {
+    static double before[kSubControlCount];
+    uint32_t      differ = 0;
+
+    for (uint32_t id = 0; id < kSubControlCount; id++) {
+        before[id] = panel_value(id);
+    }
+
+    subtractive_read_back(p);
+
+    for (uint32_t id = 0; id < kSubControlCount; id++) {
+        if (fabs(panel_value(id) - before[id]) > 0.01) {
+            fprintf(stderr, "Osmoser: value check: control %u sent %.3f, holds %.3f\n", (unsigned)id, before[id], panel_value(id));
+            differ++;
+        }
+        panel_set_value(id, before[id]);
+    }
+
+    fprintf(stderr, "Osmoser: value check: %u of %u controls differ\n", (unsigned)differ, (unsigned)kSubControlCount);
+}
+
 static void follow_edit_buffer(void) {
     static tHakenPreset preset;
     tHakenPreset *      p = &preset;
@@ -488,7 +533,15 @@ static void follow_edit_buffer(void) {
             fprintf(stderr, "Osmoser: not the subtractive layout: %s\n", subtractive_mismatch());
         }
 
-        if (gTemplateChecks > 0) {
+        if (gVerifyWanted && (gBuffer == eBufferOurs) && !gTemplatePending) {
+            gVerifyWanted = false;
+            verify_values(p);
+        }
+        bool unasked = gTemplatePending && (gBuffer == eBufferOther) && (haken_midi_sent() < gWatch.requestAt);
+
+        if (unasked) {   // notes §10b: the instrument's own report, mid-send - wait for the check
+            fprintf(stderr, "Osmoser: a configuration came before the check was asked; waiting for the check\n");
+        } else if (gTemplateChecks > 0) {
             gTemplateChecks--;
 
             if ((gBuffer == eBufferOther) && (gTemplateChecks > 0) && matrix_empty(p)) {   // notes §10a: not settled yet
@@ -515,6 +568,7 @@ static void follow_edit_buffer(void) {
             gTemplatePending   = false;
             gFormulaChecks     = 2;
             landed             = true;
+            haken_midi_flush();                                // notes §10b: a mend or pause still queued is not needed
             uint64_t from = haken_midi_scheduled();
             double   due  = now_s() + haken_midi_queue_seconds();
 
@@ -524,7 +578,7 @@ static void follow_edit_buffer(void) {
             watch_formulas(all, subtractive_layout_formulas(all), from, haken_midi_scheduled());
             gWatch.valuesDueAt = due;
             fprintf(stderr, "Osmoser: the template is in; sending its values and checking its formulas\n");
-        } else if (gTemplatePending && (gTemplateChecks == 0)) {
+        } else if (gTemplatePending && (gTemplateChecks == 0) && !unasked) {
             gTemplatePending = false;
             char text[96];
 
