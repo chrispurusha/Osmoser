@@ -17,7 +17,7 @@ before that closes unseen. Its result still goes to the log.
 
 ## 3. Not modal
 
-The panel behind stays usable: a transfer can take 20 s and more, and the old behaviour let the owner keep working.
+The panel behind stays usable: a transfer can take 20 s and more, and the old behaviour let the owner keep working. Since 2026-12-07 the panel greys while an upload or block switch is going in (graphics.c notes §18); during reads it stays usable.
 A click on the box is the box's own, and closes it once the transfer has finished. It closes on the press, because
 graphics.c hands releases to the pop-ups only while a menu or alert is open (graphics.c notes §6). It sits under the
 menus and alerts (layer 150), so a menu opened over it, or the Replace question, is in front.

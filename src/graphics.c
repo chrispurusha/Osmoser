@@ -435,8 +435,26 @@ static void on_replace_confirmed(bool confirmed) {
     }
 }
 
+// notes §18: an upload or block switch still going to the instrument, or its checks
+static bool sending_to_instrument(void) {
+    return (gWatch.kind == eWatchUpload) || gTemplatePending || (gFormulaChecks > 0) || gFormulasVerifying;
+}
+
+// notes §18: the panel greys while a send is in flight, so no switch or value lands on top of it
+static void update_panel_available(void) {
+    static int was = -1;
+    int        now = ((gBuffer == eBufferOurs) && !sending_to_instrument()) ? 1 : 0;
+
+    panel_set_available(0, now != 0);
+
+    if (now != was) {
+        was = now;
+        synthlib_request_redraw();
+    }
+}
+
 static void on_unavailable_press(void) {
-    if (gBuffer == eBufferOther) {
+    if ((gBuffer == eBufferOther) && !sending_to_instrument()) {   // notes §18: not over a send in flight
         show_confirm("Replace the sound?", "The Osmose is playing a sound that is not a subtractive layout. Replace its edit buffer "
                      "with the subtractive template? Nothing is stored.", "Replace", on_replace_confirmed);
     }
@@ -585,7 +603,7 @@ static void follow_edit_buffer(void) {
             snprintf(text, sizeof(text), "The layout did not all land after %u rounds: send it again", (unsigned)gWatch.round);
             watch_finish(false, text);   // notes §16
         }
-        panel_set_available(0, gBuffer == eBufferOurs);
+        update_panel_available();
 
         if ((gBuffer == eBufferOurs) && !panel_dragging()) {
             uint8_t  formulas[HAKEN_FORMULAS];
@@ -855,6 +873,7 @@ void do_graphics_loop(void) {
     while (!synthlib_quit_requested() && !glfwWindowShouldClose(win)) {
         synthlib_popups_tick();
         autosend_if_asked();
+        update_panel_available();
         follow_edit_buffer();
         follow_transfer();
         subtractive_tick();

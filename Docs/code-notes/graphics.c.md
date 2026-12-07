@@ -156,3 +156,11 @@ when it comes, reads it into the panel, logs every control whose value differs f
 puts the panel back. It shows whether values sent straight after the routing cells (§10b) landed or were lost to
 the instrument's deaf spell. Some controls may not survive a round trip exactly; a value lost reads as a large
 difference, often back to the instrument's old one.
+
+## 18. The panel greys while a send is in flight
+
+From the start of an upload or block switch until its layout and formulas have been checked, the panel is
+unavailable (panel.c notes §7): grey, and a press does nothing. A block switch pressed while an upload or another
+switch was still going in started a second send on top of the first; that is one of the two ways the Osmose was
+seen to go silent (2026-12-07, todo). Reads leave the panel live, and the progress box stays non-modal
+(transfer.c notes §3), so a long transfer can still be watched and closed.
