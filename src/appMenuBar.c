@@ -129,8 +129,8 @@ static void action_check_for_updates(int index) {
 
 static void open_help_menu(tCoord anchor) {
     static tMenuItem items[] = {
-        {"About Osmoser...",     (tRgb)RGB_GREY_3, action_about,             0, NULL, 0, 0.0, NULL},
         {"Check for Updates...", (tRgb)RGB_GREY_3, action_check_for_updates, 0, NULL, 0, 0.0, NULL},
+        {"About Osmoser...",     (tRgb)RGB_GREY_3, action_about,             0, NULL, 0, 0.0, NULL},
         {NULL,                   (tRgb)RGB_BLACK,  NULL,                     0, NULL, 0, 0.0, NULL},
     };
 
