@@ -45,6 +45,7 @@
 #include "synthlibGlobals.h"
 #include "synthlibWindow.h"
 #include "synthlibPopups.h"
+#include "synthlibUpdate.h"
 #include "geometry.h"
 #include "utilsGraphics.h"
 #include "contextMenu.h"
@@ -871,6 +872,7 @@ void do_graphics_loop(void) {
     synthlib_request_redraw();
 
     while (!synthlib_quit_requested() && !glfwWindowShouldClose(win)) {
+        SYNTHLIB_UPDATE_TICK("Osmoser", "chrispurusha/Osmoser");
         synthlib_popups_tick();
         autosend_if_asked();
         update_panel_available();

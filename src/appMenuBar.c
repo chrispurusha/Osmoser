@@ -25,6 +25,9 @@
 #include "defs.h"
 #include "synthlibDefs.h"
 #include "synthlibGlobals.h"
+#include "synthlibUpdate.h"
+#include "synthlibVersion.h"
+#include "alertDialog.h"
 #include "geometry.h"
 #include "utilsGraphics.h"
 #include "contextMenu.h"
@@ -114,9 +117,30 @@ static void open_instrument_menu(tCoord anchor) {
     open_context_menu(anchor, items, 0, 0.0);
 }
 
+static void action_about(int index) {
+    (void)index;
+    show_alert("About", synthlib_about_text("Osmoser"));
+}
+
+static void action_check_for_updates(int index) {
+    (void)index;
+    synthlib_update_check_now();
+}
+
+static void open_help_menu(tCoord anchor) {
+    static tMenuItem items[] = {
+        {"About Osmoser...",     (tRgb)RGB_GREY_3, action_about,             0, NULL, 0, 0.0, NULL},
+        {"Check for Updates...", (tRgb)RGB_GREY_3, action_check_for_updates, 0, NULL, 0, 0.0, NULL},
+        {NULL,                   (tRgb)RGB_BLACK,  NULL,                     0, NULL, 0, 0.0, NULL},
+    };
+
+    open_context_menu(anchor, items, 0, 0.0);
+}
+
 tMenuBarItem gAppMenuBar[] = {
     {"File",       open_file_menu      },
     {"Instrument", open_instrument_menu},
+    {"Help",       open_help_menu      },
     {NULL,         NULL                },
 };
 
