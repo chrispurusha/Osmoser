@@ -29,7 +29,7 @@ built-but-unchecked work in `to-test.md`.
 
 - Subtractive: glide's law (interpolation to time) measured at a few values; a glide that does not slide into a fresh voice's first note
 - Subtractive: strike velocity - Z derivative sampled at note start (SG SampleAndHold shape), logarithmic; measured range in findings 2026-12-01
-- Subtractive: lateral (X) movement amount on a dial, a pitch bend range from 0 to +-2 semitones; 0 for a classic mono synth where a sideways wobble does not bend the pitch (owner)
+- Subtractive: lateral (X) movement amount on a dial, a pitch bend range from 0 to +-2 semitones; 0 for a classic mono synth where a sideways wobble does not bend the pitch (owner) - not reachable over the Haken port: the range is the Osmose's own Sensitivity > Bending (findings 2026-12-08); a Haken-side Off is X Quant 1 on the pitch formula, which holds only while Bending is 1/2 st or less
 - Subtractive: an arpeggiator, if the instrument allows one - none in the EaganMatrix as far as HakenMidi.h shows, so Osmoser would play it over MIDI itself, or say it cannot (owner)
 
 ## Later

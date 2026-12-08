@@ -310,3 +310,17 @@ differing. One run only - if a bank type change is ever lost, put it back. The w
 an answer rather than a time: the clear is already answered by the instrument's own configuration report, and a
 configuration request re-asked every few hundred ms is answered only once the instrument listens again (timeout,
 three tries, then the old fixed wait).
+
+## 2026-12-08 - The Osmose's lateral bend (from the published guides)
+
+- The key's sideways bend range is the Osmose's own setting, Sensitivity > Bending (none, 1/4 st ... 96 st; Osmose
+  Preset Cookbook, sound engine menus), not part of the EaganMatrix preset. The Overlay Developer's Guide says rounding
+  "should not be used with Osmose which sets key bend range on the Osmose". Nothing in HakenMidi.h sets it.
+- A formula's X carries the key's pitch and the bend as one value (User Guide, X formula: nn includes the finger's
+  offset), so Osmoser's pitch formula cannot scale the bend apart from the key.
+- X Quant (quantise X to Q half steps) on the pitch formula snaps the bend away only while Bending is 1/2 st or less;
+  with 1 st, a push right jumps a semitone (User Guide §9.4: "for true key rounding on Osmose, set bend=off").
+- So a 0 to +-2 st dial needs the Expressive E side's own protocol (todo: "Find how the Expressive E side ...").
+- External MIDI: the Osmose has a "Poly aftertouch" playing mode, and its Pressure (key depth) and Aftertouch can
+  each be assigned to ch. press, poly at, bend or a cc - the key's depth as poly pressure, without MPE.
+
