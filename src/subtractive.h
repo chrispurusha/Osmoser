@@ -130,6 +130,7 @@ void subtractive_change_layout(const tHakenPreset * preset);    // a block switc
 void subtractive_send_values(void);                             // every non-structural value, as the panel has it     // after a read-back that did not match
 void subtractive_changed(uint32_t id, double normalized);       // one control, live
 bool subtractive_text(uint32_t id, double normalized, char * out, size_t size);
+extern const tEnvValues kSubtractiveEnvValues;                  // notes §62: how the panel's envelopes read the dials
 bool subtractive_matches(const tHakenPreset * preset);
 bool subtractive_matches_intended(const tHakenPreset * preset); // the panel's layout, while ours is landing          // the edit buffer holds our layout
 void subtractive_read_back(const tHakenPreset * preset);        // the panel from the configuration reply

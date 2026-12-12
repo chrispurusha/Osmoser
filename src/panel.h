@@ -25,6 +25,7 @@
 #include <stdint.h>
 
 #include "synthlibTypes.h"
+#include "envelopeView.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -51,6 +52,7 @@ typedef struct {
     tRgb                  colour;
     const tPanelControl * controls;
     uint32_t              count;
+    const tEnvelope *     envelope;   // notes §8: drawn beside the controls, its points dragged; NULL for none
 } tPanelSection;
 
 typedef struct {
@@ -71,6 +73,7 @@ typedef struct {
     void (*changed)(uint32_t id, double normalized);
     bool (*text)(uint32_t id, double normalized, char * out, size_t size); // false: the step, or the choice's name
     void (*unavailable)(void);                                             // a control was pressed while the mode is unavailable
+    const tEnvValues * envelope;                                           // notes §8: how the envelopes read their dials
 } tPanelHost;
 
 void panel_init(const tPanelMode * modes, uint32_t count, const tPanelHost * host);
@@ -80,6 +83,7 @@ void panel_drag(tCoord coord);
 void panel_release(tCoord coord);
 bool panel_release_opening(tCoord coord);   // true for the release of the press that opened a list
 bool panel_dragging(void);
+void panel_hover(tCoord coord);             // notes §8
 double panel_value(uint32_t id);
 void panel_set_value(uint32_t id, double normalized);
 void panel_reset(void);                                  // every control to its initial value

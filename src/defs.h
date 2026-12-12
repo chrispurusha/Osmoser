@@ -23,5 +23,6 @@
 #define TARGET_FRAME_BUFF_WIDTH     (2000)     // logical width is half: 1000 units
 #define TARGET_FRAME_BUFF_HEIGHT    (1000)
 #define MENU_BAR_HEIGHT             (24.0)
+#define OSMOSER_PREF_LOOK           "knobStyle"   // 0 Classic, 1 Shaded, as in every Alike
 
 #endif // __DEFS_H__

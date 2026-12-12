@@ -58,6 +58,8 @@
 #define MENU_MAX           (32)
 #define MENU_CELL_W        (96.0)
 #define MENU_ROWS          (8)
+#define ENV_COLUMNS        (3)        // notes §8: an envelope's drawing, in control columns
+#define MAX_SECTIONS       (16)
 
 typedef struct {
     const tPanelControl * control;
@@ -77,6 +79,13 @@ static double                gValue[PANEL_MAX_CONTROLS];
 static tRectangle            gTabs[MAX_PAGES];
 static tPlaced               gPlaced[MAX_PLACED];
 static uint32_t              gPlacedCount;
+static const tPanelSection * gEnvSection[MAX_SECTIONS];   // notes §8: the sections with an envelope on this page, and
+static tRectangle            gEnvRect[MAX_SECTIONS];      // where each is drawn
+static uint32_t              gEnvCount;
+static int                   gEnvGrabbed = -1;            // the envelope whose point is held, and the point
+static int                   gEnvPoint   = -1;
+static tCoord                gEnvGrabAt;
+static tCoord                gPointer;                    // for the envelopes' hover
 
 static const tPanelControl * gGrabbed;
 static double                gGrabValue;
@@ -164,7 +173,28 @@ uint32_t panel_mode(void) {
 }
 
 bool panel_dragging(void) {
-    return gGrabbed != NULL;
+    return (gGrabbed != NULL) || (gEnvGrabbed >= 0);
+}
+
+// notes §8: an envelope point under the pointer is drawn lit
+void panel_hover(tCoord at) {
+    int was = -1, now = -1;
+
+    for (uint32_t e = 0; (e < gEnvCount) && (gHost.envelope != NULL); e++) {
+        if ((was < 0) && (synthlib_envelope_hit(gEnvRect[e], gEnvSection[e]->envelope, gHost.envelope, gPointer) >= 0)) {
+            was = (int)e;
+        }
+
+        if ((now < 0) && (synthlib_envelope_hit(gEnvRect[e], gEnvSection[e]->envelope, gHost.envelope, at) >= 0)) {
+            now = (int)e;
+        }
+    }
+
+    gPointer = at;
+
+    if ((was >= 0) || (now >= 0)) {
+        synthlib_request_redraw();
+    }
 }
 
 static int32_t step_of(const tPanelControl * c) {
@@ -182,6 +212,16 @@ static void set_from_user(const tPanelControl * c, double normalized) {
     synthlib_request_redraw();
 }
 
+static const tPanelControl * control_by_id(uint32_t id) {
+    for (uint32_t i = 0; i < gPlacedCount; i++) {
+        if (gPlaced[i].control->id == id) {
+            return gPlaced[i].control;
+        }
+    }
+
+    return NULL;
+}
+
 static bool is_toggle(const tPanelControl * c) {
     return (c->kind == ePanelChoice) && (c->steps == 1);
 }
@@ -193,6 +233,7 @@ static bool off_name(const char * name) {
 // notes §1: sections flow left to right and wrap onto a new row when the next would not fit
 static void layout(tRectangle area) {
     gPlacedCount = 0;
+    gEnvCount    = 0;
 
     const tPanelPage * page  = current_page();
 
@@ -205,11 +246,22 @@ static void layout(tRectangle area) {
 
     for (uint32_t s = 0; s < page->count; s++) {
         const tPanelSection * section = &page->sections[s];
-        double                w       = section->count * CONTROL_W;
+        double                w       = (section->count + ((section->envelope != NULL) ? ENV_COLUMNS : 0)) * CONTROL_W;
 
         if ((x > (area.coord.x + MARGIN_X)) && ((x + w) > right)) {
             x  = area.coord.x + MARGIN_X;
             y += ROW_H;
+        }
+
+        if ((section->envelope != NULL) && (gEnvCount < MAX_SECTIONS)) {   // notes §8: right of its controls
+            gEnvSection[gEnvCount] = section;
+            gEnvRect[gEnvCount]    = (tRectangle){{
+                                                      x + (section->count * CONTROL_W), y + HEADING_TO_DIAL - 14.0
+                                                  }, {
+                                                      (ENV_COLUMNS * CONTROL_W) - 6.0, DIAL_SIZE + 34.0
+                                                  }
+            };
+            gEnvCount++;
         }
 
         for (uint32_t i = 0; (i < section->count) && (gPlacedCount < MAX_PLACED); i++) {
@@ -324,7 +376,7 @@ void panel_render(tRectangle area) {
         const tPlaced * pc = &gPlaced[i];
 
         if ((i == 0) || (gPlaced[i - 1].section != pc->section)) {
-            double w = pc->section->count * CONTROL_W;
+            double w = (pc->section->count + ((pc->section->envelope != NULL) ? ENV_COLUMNS : 0)) * CONTROL_W;
             double y = pc->dial.coord.y - HEADING_TO_DIAL;
 
             set_rgb_colour((tRgb)RGB_WHITE);
@@ -332,6 +384,13 @@ void panel_render(tRectangle area) {
             set_rgb_colour((tRgb)RGB_GREY_5);
             render_line(mainArea, (tCoord){pc->x, y + 15.0}, (tCoord){pc->x + w - 6.0, y + 15.0}, 1.0);
         }
+    }
+
+    for (uint32_t e = 0; (e < gEnvCount) && (gHost.envelope != NULL); e++) {   // notes §8
+        int  hover  = (gEnvGrabbed < 0) ? synthlib_envelope_hit(gEnvRect[e], gEnvSection[e]->envelope, gHost.envelope, gPointer) : -1;
+        tRgb colour = gUnavailable[gMode] ? (tRgb)RGB_PANEL_UNAVAILABLE : gEnvSection[e]->colour;
+
+        synthlib_envelope_draw(gEnvRect[e], gEnvSection[e]->envelope, gHost.envelope, colour, hover, (gEnvGrabbed == (int)e) ? gEnvPoint : -1);
     }
 
     for (uint32_t i = 0; i < gPlacedCount; i++) {
@@ -430,6 +489,18 @@ bool panel_press(tCoord at) {
         }
     }
 
+    for (uint32_t e = 0; (e < gEnvCount) && (gHost.envelope != NULL) && !gUnavailable[gMode]; e++) {   // notes §8
+        int point = synthlib_envelope_hit(gEnvRect[e], gEnvSection[e]->envelope, gHost.envelope, at);
+
+        if (point >= 0) {
+            gEnvGrabbed = (int)e;
+            gEnvPoint   = point;
+            gEnvGrabAt  = at;
+            synthlib_request_redraw();
+            return true;
+        }
+    }
+
     const tPlaced * pc = hit(at);
 
     if (pc == NULL) {
@@ -467,6 +538,22 @@ bool panel_press(tCoord at) {
 
 // notes §3
 void panel_drag(tCoord at) {
+    if (gEnvGrabbed >= 0) {   // notes §8
+        tEnvEdit edits[2];
+        int      n = synthlib_envelope_drag(gEnvRect[gEnvGrabbed], gEnvSection[gEnvGrabbed]->envelope, gHost.envelope, gEnvPoint, gEnvGrabAt,
+                                            at, shift_modifier_held(), edits);
+
+        for (int k = 0; k < n; k++) {
+            const tPanelControl * c = control_by_id(edits[k].paramId);
+
+            if ((c != NULL) && (edits[k].normalized != gValue[c->id])) {
+                set_from_user(c, edits[k].normalized);
+            }
+        }
+
+        return;
+    }
+
     if (gGrabbed == NULL) {
         return;
     }
@@ -494,7 +581,9 @@ bool panel_release_opening(tCoord at) {
 void panel_release(tCoord at) {
     const void * held = synthlib_button_release();
 
-    gGrabbed = NULL;
+    gGrabbed    = NULL;
+    gEnvGrabbed = -1;
+    gEnvPoint   = -1;
 
     for (uint32_t m = 0; m < gModeCount; m++) {
         if ((held == &gModeTabs[m]) && synthlib_button_clicked(held, &gModeTabs[m], draw_button_bounds(gModeTabs[m]), at)) {

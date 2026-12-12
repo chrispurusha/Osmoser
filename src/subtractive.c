@@ -556,6 +556,23 @@ static const tPanelControl kAmpEnv[]             = {
     {kSubAmpCurve,   "Curve",   ePanelChoice, COUNT(kCurves) - 1, kCurves,  0.0},
 };
 
+// notes §62: the drawings beside the envelopes' dials - attack to the top, decay to the sustain, held, release to nothing
+static const tEnvStage     kAmpEnvStages[]       = {
+    {kSubAmpAttack,     SYNTHLIB_ENV_NONE, 1.0, eEnvCurveLinear,  SYNTHLIB_ENV_NONE, eEnvCurveLinear},
+    {kSubAmpDecay,      kSubAmpSustain,    0.0, eEnvCurveFalling, SYNTHLIB_ENV_NONE, eEnvCurveLinear},
+    {SYNTHLIB_ENV_NONE, kSubAmpSustain,    0.0, eEnvCurveLinear,  SYNTHLIB_ENV_NONE, eEnvCurveLinear},
+    {kSubAmpRelease,    SYNTHLIB_ENV_NONE, 0.0, eEnvCurveFalling, SYNTHLIB_ENV_NONE, eEnvCurveLinear},
+};
+static const tEnvelope     kAmpEnvelope          = {kAmpEnvStages, COUNT(kAmpEnvStages), 0.0, TIME_MAX_S, SYNTHLIB_ENV_NONE};
+
+static const tEnvStage     kFltEnvStages[]       = {
+    {kSubFltAttack,     SYNTHLIB_ENV_NONE, 1.0, eEnvCurveLinear,  SYNTHLIB_ENV_NONE, eEnvCurveLinear},
+    {kSubFltDecay,      kSubFltSustain,    0.0, eEnvCurveFalling, SYNTHLIB_ENV_NONE, eEnvCurveLinear},
+    {SYNTHLIB_ENV_NONE, kSubFltSustain,    0.0, eEnvCurveLinear,  SYNTHLIB_ENV_NONE, eEnvCurveLinear},
+    {kSubFltRelease,    SYNTHLIB_ENV_NONE, 0.0, eEnvCurveFalling, SYNTHLIB_ENV_NONE, eEnvCurveLinear},
+};
+static const tEnvelope     kFltEnvelope          = {kFltEnvStages, COUNT(kFltEnvStages), 0.0, TIME_MAX_S, SYNTHLIB_ENV_NONE};
+
 static const tPanelControl kFltEnv[]             = {
     {kSubFltAttack,  "Attack",  ePanelDial,                 1000, NULL,    0.05},
     {kSubFltDecay,   "Decay",   ePanelDial,                 1000, NULL,     0.4},
@@ -589,8 +606,8 @@ static const tPanelControl kTouch[]              = {
 };
 
 static const tPanelSection kEnvSections[]        = {
-    {"AMP ENV",    {0.85, 0.75, 0.25}, kAmpEnv, COUNT(kAmpEnv)},
-    {"FILTER ENV", {0.90, 0.55, 0.20}, kFltEnv, COUNT(kFltEnv)},
+    {"AMP ENV",    {0.85, 0.75, 0.25}, kAmpEnv, COUNT(kAmpEnv), &kAmpEnvelope},
+    {"FILTER ENV", {0.90, 0.55, 0.20}, kFltEnv, COUNT(kFltEnv), &kFltEnvelope},
     {"KEY DEPTH",  RGB_SECTION_CONTROL, kTouch, COUNT(kTouch)},
 };
 
@@ -862,6 +879,28 @@ static double release_t60_s(int32_t persistence) {
 
     return tau * log(1000.0);   // -60 dB is e^-6.91
 }
+
+// notes §62
+static double env_view_value(uint32_t id, void * user) {
+    (void)user;
+    return panel_value(id);
+}
+
+static double env_view_seconds(uint32_t id, double normalized, void * user) {
+    (void)user;
+
+    if ((id == kSubAmpRelease) || (id == kSubFltRelease)) {
+        return release_t60_s((int32_t)lround(normalized * RELEASE_PERSIST_MAX));
+    }
+    return env_time_s(normalized);
+}
+
+static int32_t env_view_steps(uint32_t id, void * user) {
+    (void)user;
+    return ((id == kSubAmpSustain) || (id == kSubFltSustain) || (id == kSubAmpRelease) || (id == kSubFltRelease)) ? 100 : 1000;
+}
+
+const tEnvValues kSubtractiveEnvValues = {env_view_value, env_view_seconds, NULL, env_view_steps, NULL};
 
 // notes §9: a constant W - gate or SG shape - and up to two ancillary operations
 typedef struct {
@@ -1645,7 +1684,7 @@ void subtractive_changed(uint32_t id, double normalized) {
 
     ensure_laid_out();
 
-    // notes §59: a Stack of 2 or more needs the unison block - switch it on, which lays the stack out too
+    // notes §62: a Stack of 2 or more needs the unison block - switch it on, which lays the stack out too
     if (((id == kSubOsc1Voices) || (id == kSubOsc2Voices)) && (step(normalized, VOICES_MAX - 1) > 0) && ((gMask & kBlockUnison) == 0)) {
         panel_set_value(kSubUnisonOn, 1.0);
         id = kSubUnisonOn;

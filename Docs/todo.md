@@ -23,7 +23,7 @@ built-but-unchecked work in `to-test.md`.
 - Subtractive: scale WaveBank level by voice count, so Voices does not change loudness
 - Save and load the panel as a file
 - Instrument menu: show "no port" and "Haken Editor holds the port" clearly; reconnect after sleep and replug
-- App icon: a new Osmoser icon (owner asked 2026-12-03; still SynthPatchLibEdit's), and the About box
+- About box (the icon is SynthPatchLibEdit's new one since 2026-12-12, as the owner asked)
 - Recognise layouts written by older Osmoser versions, or say why a near-match is refused
 - If the keepalive does not make the instrument announce preset changes, poll the configuration (or the name) every few seconds
 

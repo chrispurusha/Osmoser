@@ -39,3 +39,10 @@ included. The column-wide area on a choice opened its list from well above and b
 A mode can be made unavailable: its controls are drawn in RGB_PANEL_UNAVAILABLE (grey means only that), and a
 press on one calls the host's `unavailable()` instead of editing.
 
+
+## 8. Envelope drawings
+A section may carry a `tEnvelope` (SynthLib's envelopeView): it is drawn in three control columns to the right of
+the section's controls, as on the Alikes' panels, in the section's colour (grey while the mode is unavailable). A
+point under the pointer is lit (`panel_hover()`); pressing one and dragging moves its time and level through the
+same dials, each edit going to the host as a dial turn would. The host says how the drawings read the dials
+(`tPanelHost.envelope`).

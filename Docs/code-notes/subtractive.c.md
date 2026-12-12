@@ -498,3 +498,10 @@ fast attack climbs in a few such steps and each one clicks (findings 2026-12-01)
 fell from about -60 dB to -79..-94 dB, with the note at -15 dB; 3, 6 and 12 measured much the same. The SG and
 gate formulas feeding N keep their own settings.
 
+
+## 62. The envelope drawings (2026-12-12)
+AMP ENV and FILTER ENV each draw attack (to full), decay (to the sustain), the held sustain and release (to nothing)
+beside their dials. Times are the dials' own: attack and decay by notes §8's law, release by the persistence's
+measured time constant (notes §11), so the drawing agrees with the values the dials show. The Curve choice and the
+filter's Amount are not drawn: the curve as linear attack and falling decay/release, the filter envelope at full
+height.

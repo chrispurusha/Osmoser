@@ -23,12 +23,17 @@
 #include "graphics.h"
 #include "hakenMidi.h"
 #include "misc.h"
+#include "defs.h"
+#include "prefs.h"
+#include "utilsGraphics.h"
 
 int main(int argc, char ** argv) {
     (void)argc;
     (void)argv;
 
     SYNTHLIB_APP_INIT();
+    prefs_init("Osmoser");
+    set_dial_style((prefs_get_int(OSMOSER_PREF_LOOK, (long)eDialStyleShaded) == (long)eDialStyleClassic) ? eDialStyleClassic : eDialStyleShaded);   // appMenuBar.c notes §1
     init_graphics();
     setup_main_menu();
     haken_midi_init(wake_graphics);

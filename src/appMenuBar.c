@@ -34,6 +34,7 @@
 #include "hakenMidi.h"
 #include "subtractive.h"
 #include "graphics.h"
+#include "prefs.h"
 
 #define MAX_PORTS    (16)
 
@@ -117,6 +118,38 @@ static void open_instrument_menu(tCoord anchor) {
     open_context_menu(anchor, items, 0, 0.0);
 }
 
+static void set_look(tDialStyle style) {
+    set_dial_style(style);
+    prefs_set_int(OSMOSER_PREF_LOOK, (long)style);
+    synthlib_request_redraw();
+}
+
+static void action_look_classic(int index) {
+    (void)index;
+    set_look(eDialStyleClassic);
+}
+
+static void action_look_shaded(int index) {
+    (void)index;
+    set_look(eDialStyleShaded);
+}
+
+// notes §1: "* " marks the one in force, as the Alikes' Controls menus do
+static void open_controls_menu(tCoord anchor) {
+    static tMenuItem items[3];
+
+    items[0] = (tMenuItem){
+        (dial_style() == eDialStyleClassic) ? "* Classic Look" : "Classic Look", (tRgb)RGB_GREY_3, action_look_classic, 0, NULL, 0, 0.0, NULL
+    };
+    items[1] = (tMenuItem){
+        (dial_style() == eDialStyleShaded) ? "* Shaded Look" : "Shaded Look", (tRgb)RGB_GREY_3, action_look_shaded, 0, NULL, 0, 0.0, NULL
+    };
+    items[2] = (tMenuItem){
+        0
+    };
+    open_context_menu(anchor, items, 0, 0.0);
+}
+
 static void action_about(int index) {
     (void)index;
     show_alert("About", synthlib_about_text("Osmoser"));
@@ -140,6 +173,7 @@ static void open_help_menu(tCoord anchor) {
 tMenuBarItem gAppMenuBar[] = {
     {"File",       open_file_menu      },
     {"Instrument", open_instrument_menu},
+    {"Controls",   open_controls_menu  },
     {"Help",       open_help_menu      },
     {NULL,         NULL                },
 };

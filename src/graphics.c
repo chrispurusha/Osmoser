@@ -774,6 +774,7 @@ static void on_cursor(tCoord coord) {
         synthlib_request_redraw();
     } else {
         update_menu_bar_hover(gAppMenuBar, app_menu_bar_rect());
+        panel_hover(coord);
     }
 }
 
@@ -861,7 +862,7 @@ void init_graphics(void) {
     kModes[0].pages = kSubtractivePages;
     kModes[0].count = kSubtractivePageCount;
     panel_init(kModes, sizeof(kModes) / sizeof(kModes[0]), &(const tPanelHost){
-        .changed = subtractive_changed, .text = subtractive_text, .unavailable = on_unavailable_press,
+        .changed = subtractive_changed, .text = subtractive_text, .unavailable = on_unavailable_press, .envelope = &kSubtractiveEnvValues,
     });
     transfer_init();
 }
