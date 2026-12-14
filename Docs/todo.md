@@ -41,3 +41,4 @@ built-but-unchecked work in `to-test.md`.
 - Matrix and formula view (the full editor), after the analogue panel
 - Continuum and EaganMatrix Module: check the probe and reader against them if one is available
 - Windows build, as the other SynthLib applications
+- Undo and redo (owner 2026-12-14: every app and plug-in needs them): edits sent to the Osmose, preset moves and renames, through SynthLib's shared stack when built (SynthLib `TODO.md`); G2Alike's `undo.c` is the model
