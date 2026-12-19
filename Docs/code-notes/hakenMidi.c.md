@@ -131,3 +131,26 @@ exactly what it did. What each piece stands in for:
   queue, as `MIDIFlushOutput` does. The counts and times (§11) are the Mac's code, on `QueryPerformanceCounter`.
 - **One program per port.** A winmm port opened by one program cannot be opened by another, so the Haken Editor
   and Osmoser cannot share the instrument at all, even for a moment.
+
+
+## 18. Linux
+
+The Linux build replaces CoreMIDI with the ALSA sequencer, under `#elif defined (__linux__)`; the Mac and Windows
+compile exactly what they did (checked by preprocessing for each, 2026-12-19). It follows the Windows version (§17):
+
+- **Two sequencer clients**, both named "Osmoser": one reads, on a thread of its own blocked in
+  `snd_seq_event_input()`, and one sends, on the sender thread. ALSA does not promise that one client may be read
+  by one thread while another writes to it, so each thread has its own.
+- **Ports by name.** Every port another program can be connected to, named "Client:Port" (or the port's name
+  alone when it already begins with the client's), matched without case, a whole name before a part of one, as on
+  Windows. The System client and Osmoser's own are left out; "Midi Through" stays, a loopback for testing.
+  NOT YET CHECKED with an instrument: whether the Osmose's haken port is named on Linux, or needs a fifth-port
+  default as on Windows.
+- **Input.** Each event from the connected source is turned back into bytes (`snd_midi_event_decode()`, running
+  status off) and handed to `parse_bytes()` (§15), then counted and the panel woken, as `read_proc()` does.
+- **Timed output.** As on Windows: a queue stamped with the time CoreMIDI would have been given, and a thread that
+  sends what is due. It wakes every quarter millisecond rather than every millisecond, since Linux sleeps that
+  finely; through Midi Through 200 messages took 160.0 ms, the 0.8 ms pace exactly. The clock is CLOCK_MONOTONIC
+  in nanoseconds, under the Mac's name `mach_absolute_time()`, so the counts and times (§11) are the Mac's code.
+- **Sharing.** Unlike winmm, ALSA lets the Haken Editor (under Wine, say) and Osmoser be connected to the
+  instrument together, as on the Mac.

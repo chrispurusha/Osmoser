@@ -23,6 +23,9 @@
 #include <windows.h>
 #include <mmsystem.h>
 #include <ctype.h>
+#elif defined (__linux__)
+#define _GNU_SOURCE    // strcasestr()
+#include <alsa/asoundlib.h>
 #else
 #include <CoreMIDI/CoreMIDI.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -35,7 +38,7 @@
 #include <time.h>
 #include <strings.h>
 #include <unistd.h>
-#if !defined (_WIN32)
+#if !defined (_WIN32) && !defined (__linux__)
 #include <mach/mach_time.h>
 #endif
 
@@ -48,6 +51,15 @@
 #if defined (_WIN32)
 static HMIDIIN         gSource;
 static HMIDIOUT        gDest;
+#elif defined (__linux__)
+static snd_seq_t *     gSeqIn;   // notes §18: one sequencer client to read with, one to send with
+static snd_seq_t *     gSeqOut;
+static int             gInPort  = -1;
+static int             gOutPort = -1;
+static snd_seq_addr_t  gSourceAddr;
+static snd_seq_addr_t  gDestAddr;
+static bool            gSource;  // connected from gSourceAddr
+static bool            gDest;    // connected to gDestAddr
 #else
 static MIDIClientRef   gClient;
 static MIDIPortRef     gInPort;
@@ -57,7 +69,7 @@ static MIDIEndpointRef gDest;
 #endif
 static void            (*gWake)(void);
 
-static pthread_mutex_t gLock   = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t gLock    = PTHREAD_MUTEX_INITIALIZER;
 static tHakenDevice    gDevice;
 static tHakenPreset    gPreset;    // under gLock
 
@@ -73,7 +85,7 @@ static uint8_t         gDecHi, gDecLo;   // notes §13: the digits for the next 
 static _Atomic bool    gPresetChanged;
 
 // receive-thread state, touched only by read_proc
-static int             gStream = -1;
+static int             gStream  = -1;
 static uint8_t         gStreamBytes[STREAM_MAX];
 static uint32_t        gStreamLength;
 static uint8_t         gVersHi;
@@ -647,6 +659,393 @@ uint32_t haken_midi_port_names(char names[][HAKEN_PORT_MAX], uint32_t max) {
     return n;
 }
 
+#elif defined (__linux__)
+
+// notes §18: what CoreMIDI does on the Mac, on the ALSA sequencer - the ports by name, a thread that reads, and one
+// that sends each message at its time, as the Windows version's
+#define OUT_QUEUE    (1 << 16)
+
+typedef struct {
+    uint64_t at;
+    uint8_t  bytes[3];
+} tQueued;
+
+static tQueued         gQueue[OUT_QUEUE];
+static uint32_t        gQueueHead, gQueueTail;
+static pthread_mutex_t gQueueLock = PTHREAD_MUTEX_INITIALIZER;
+
+static void received(const uint8_t * bytes, uint32_t length) {
+    uint32_t count = parse_bytes(bytes, length);
+
+    pthread_mutex_lock(&gLock);
+    gDevice.heard     = true;
+    gDevice.received += count;
+    pthread_mutex_unlock(&gLock);
+
+    if (gWake != NULL) {
+        gWake();
+    }
+}
+
+static void * reader(void * unused) {
+    snd_midi_event_t * decoder = NULL;
+
+    (void)unused;
+
+    if (snd_midi_event_new(STREAM_MAX, &decoder) < 0) {
+        return NULL;
+    }
+    snd_midi_event_no_status(decoder, 1);   // every message whole: parse_bytes() is given no running status
+
+    for ( ; ;) {
+        snd_seq_event_t * ev    = NULL;
+        uint8_t           bytes[16];
+        long              length;
+        int               error = snd_seq_event_input(gSeqIn, &ev);
+        bool              ours;
+
+        if ((error < 0) || (ev == NULL)) {
+            if ((error != -EAGAIN) && (error != -ENOSPC)) {   // the sequencer gone, say: not a busy loop
+                const struct timespec nap = {0, 10000000};
+
+                nanosleep(&nap, NULL);
+            }
+            continue;
+        }
+        pthread_mutex_lock(&gQueueLock);   // connect and disconnect change the source under it
+        ours   = gSource && (ev->source.client == gSourceAddr.client) && (ev->source.port == gSourceAddr.port);
+        pthread_mutex_unlock(&gQueueLock);
+
+        if (!ours) {
+            continue;
+        }
+        length = snd_midi_event_decode(decoder, bytes, sizeof(bytes), ev);
+
+        if (length > 0) {
+            received(bytes, (uint32_t)length);
+        }
+    }
+
+    return NULL;
+}
+
+// "Client:Port", or the port's name alone when it already begins with the client's
+static void port_name(const snd_seq_client_info_t * client, const snd_seq_port_info_t * port, char * out,
+                      size_t size) {
+    const char * clientName = snd_seq_client_info_get_name((snd_seq_client_info_t *)client);
+    const char * portName   = snd_seq_port_info_get_name(port);
+
+    if (strncmp(portName, clientName, strlen(clientName)) == 0) {
+        snprintf(out, size, "%s", portName);
+    } else {
+        snprintf(out, size, "%s:%s", clientName, portName);
+    }
+}
+
+// The ports another program can be connected to, one way: callback for each until it says stop
+static bool each_port(bool input, bool (*visit)(const char * name, snd_seq_addr_t addr, void * context),
+                      void * context) {
+    snd_seq_client_info_t * client;
+    snd_seq_port_info_t *   port;
+    unsigned int            wanted = input ? (SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ) :
+                                     (SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE);
+    char                    name[HAKEN_PORT_MAX];
+
+    if (gSeqOut == NULL) {
+        return false;
+    }
+    snd_seq_client_info_alloca(&client);
+    snd_seq_port_info_alloca(&port);
+    snd_seq_client_info_set_client(client, -1);
+
+    while (snd_seq_query_next_client(gSeqOut, client) >= 0) {
+        int id = snd_seq_client_info_get_client(client);
+
+        if ((id == SND_SEQ_CLIENT_SYSTEM) || (id == snd_seq_client_id(gSeqIn)) || (id == snd_seq_client_id(gSeqOut))) {
+            continue;
+        }
+        snd_seq_port_info_set_client(port, id);
+        snd_seq_port_info_set_port(port, -1);
+
+        while (snd_seq_query_next_port(gSeqOut, port) >= 0) {
+            if ((snd_seq_port_info_get_capability(port) & wanted) != wanted) {
+                continue;
+            }
+            port_name(client, port, name, sizeof(name));
+
+            if (visit(name, *snd_seq_port_info_get_addr(port), context)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+typedef struct {
+    const char *   wanted;
+    bool           whole;   // the whole name, or a part of it
+    snd_seq_addr_t found;
+} tFind;
+
+static bool find_visit(const char * name, snd_seq_addr_t addr, void * context) {
+    tFind * f = context;
+
+    if (f->whole ? (strcasecmp(name, f->wanted) == 0) : (strcasestr(name, f->wanted) != NULL)) {
+        f->found = addr;
+        return true;
+    }
+    return false;
+}
+
+static bool find(bool input, const char * wanted, snd_seq_addr_t * out) {
+    for (int pass = 0; pass < 2; pass++) {   // a whole name first, as on Windows (notes §17)
+        tFind f = {
+            wanted, pass == 0, {0, 0}
+        };
+
+        if (each_port(input, find_visit, &f)) {
+            if (out != NULL) {
+                *out = f.found;
+            }
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static bool name_of(bool input, snd_seq_addr_t addr, char * out, size_t size);
+
+// The Mac's name for the clock the counts and times are kept on (notes §11): here CLOCK_MONOTONIC in nanoseconds
+static uint64_t mach_absolute_time(void) {
+    struct timespec now;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return ((uint64_t)now.tv_sec * 1000000000u) + (uint64_t)now.tv_nsec;
+}
+
+static void * sender(void * unused) {
+    snd_midi_event_t *    encoder = NULL;
+    const struct timespec nap     = {0, 250000};   // notes §18: a quarter of a millisecond
+
+    (void)unused;
+
+    if (snd_midi_event_new(16, &encoder) < 0) {
+        return NULL;
+    }
+
+    for ( ; ;) {
+        uint64_t now  = mach_absolute_time();
+        bool     sent = false;
+
+        pthread_mutex_lock(&gQueueLock);
+
+        while ((gQueueHead != gQueueTail) && (gQueue[gQueueHead].at <= now)) {
+            snd_seq_event_t ev;
+
+            snd_seq_ev_clear(&ev);
+            snd_midi_event_reset_encode(encoder);
+
+            if (  gDest && (snd_midi_event_encode(encoder, gQueue[gQueueHead].bytes, 3, &ev) == 3)
+               && (ev.type != SND_SEQ_EVENT_NONE)) {
+                snd_seq_ev_set_source(&ev, gOutPort);
+                snd_seq_ev_set_subs(&ev);
+                snd_seq_ev_set_direct(&ev);
+                snd_seq_event_output(gSeqOut, &ev);
+                sent = true;
+            }
+            gQueueHead = (gQueueHead + 1) % OUT_QUEUE;
+        }
+
+        if (sent) {
+            snd_seq_drain_output(gSeqOut);
+        }
+        pthread_mutex_unlock(&gQueueLock);
+        nanosleep(&nap, NULL);
+    }
+
+    return NULL;
+}
+
+static bool queue_message(const uint8_t * bytes, uint64_t at) {
+    bool queued = false;
+
+    pthread_mutex_lock(&gQueueLock);
+
+    if (((gQueueTail + 1) % OUT_QUEUE) != gQueueHead) {
+        gQueue[gQueueTail] = (tQueued){
+            at, {
+                bytes[0], bytes[1], bytes[2]
+            }
+        };
+        gQueueTail         = (gQueueTail + 1) % OUT_QUEUE;
+        queued             = true;
+    }
+    pthread_mutex_unlock(&gQueueLock);
+    return queued;
+}
+
+static void queue_clear(void) {
+    pthread_mutex_lock(&gQueueLock);
+    gQueueHead = gQueueTail;
+    pthread_mutex_unlock(&gQueueLock);
+}
+
+void haken_midi_init(void ( *wake )(void)) {
+    pthread_t thread;
+
+    gWake    = wake;
+
+    if (  (snd_seq_open(&gSeqIn, "default", SND_SEQ_OPEN_INPUT, 0) < 0)
+       || (snd_seq_open(&gSeqOut, "default", SND_SEQ_OPEN_OUTPUT, 0) < 0)) {
+        fprintf(stderr, "Osmoser: no ALSA sequencer - MIDI is off\n");
+        gSeqIn  = NULL;
+        gSeqOut = NULL;
+        return;
+    }
+    snd_seq_set_client_name(gSeqIn, "Osmoser");
+    snd_seq_set_client_name(gSeqOut, "Osmoser");
+    gInPort  = snd_seq_create_simple_port(gSeqIn, "in", SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE,
+                                          SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION);
+    gOutPort = snd_seq_create_simple_port(gSeqOut, "out", SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ,
+                                          SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION);
+    pthread_create(&thread, NULL, reader, NULL);
+    pthread_detach(thread);
+    pthread_create(&thread, NULL, sender, NULL);
+    pthread_detach(thread);
+}
+
+void haken_midi_disconnect(void) {
+    queue_clear();
+    pthread_mutex_lock(&gQueueLock);
+
+    if (gSource) {
+        snd_seq_disconnect_from(gSeqIn, gInPort, gSourceAddr.client, gSourceAddr.port);
+    }
+
+    if (gDest) {
+        snd_seq_disconnect_to(gSeqOut, gOutPort, gDestAddr.client, gDestAddr.port);
+    }
+    gSource = false;
+    gDest   = false;
+    pthread_mutex_unlock(&gQueueLock);
+
+    pthread_mutex_lock(&gLock);
+    gDevice = (tHakenDevice){
+        0
+    };
+    pthread_mutex_unlock(&gLock);
+}
+
+// notes §2, §18
+bool haken_midi_connect(const char * portName) {
+    static const char *const kDefaults[]           = {"haken", "EaganMatrix", "Continuum"};
+    char                     found[HAKEN_PORT_MAX] = {0};
+    snd_seq_addr_t           source                = {0, 0};
+    snd_seq_addr_t           dest                  = {0, 0};
+    bool                     haveSource            = false;
+    bool                     haveDest              = false;
+
+    haken_midi_disconnect();
+
+    if (gSeqOut == NULL) {
+        return false;
+    }
+
+    if (portName != NULL) {
+        haveSource = find(true, portName, &source);
+        haveDest   = find(false, portName, &dest);
+    }
+
+    for (size_t i = 0; (portName == NULL) && !haveSource && (i < (sizeof(kDefaults) / sizeof(kDefaults[0]))); i++) {
+        haveSource = find(true, kDefaults[i], &source);
+        haveDest   = find(false, kDefaults[i], &dest);
+    }
+
+    if (!haveSource || !haveDest) {
+        return false;
+    }
+
+    if (snd_seq_connect_to(gSeqOut, gOutPort, dest.client, dest.port) < 0) {
+        return false;
+    }
+
+    if (snd_seq_connect_from(gSeqIn, gInPort, source.client, source.port) < 0) {
+        snd_seq_disconnect_to(gSeqOut, gOutPort, dest.client, dest.port);
+        return false;
+    }
+    name_of(false, dest, found, sizeof(found));
+
+    pthread_mutex_lock(&gQueueLock);
+    gSourceAddr       = source;
+    gDestAddr         = dest;
+    gSource           = true;
+    gDest             = true;
+    pthread_mutex_unlock(&gQueueLock);
+
+    pthread_mutex_lock(&gLock);
+    gDevice.connected = true;
+    snprintf(gDevice.port, sizeof(gDevice.port), "%s", found);
+    pthread_mutex_unlock(&gLock);
+
+    haken_midi_request_config();
+    return true;
+}
+
+typedef struct {
+    snd_seq_addr_t addr;
+    char *         out;
+    size_t         size;
+} tNameOf;
+
+static bool name_of_visit(const char * name, snd_seq_addr_t addr, void * context) {
+    tNameOf * n = context;
+
+    if ((addr.client == n->addr.client) && (addr.port == n->addr.port)) {
+        snprintf(n->out, n->size, "%s", name);
+        return true;
+    }
+    return false;
+}
+
+static bool name_of(bool input, snd_seq_addr_t addr, char * out, size_t size) {
+    tNameOf n = {
+        addr, out, size
+    };
+
+    out[0] = '\0';
+    return each_port(input, name_of_visit, &n);
+}
+
+typedef struct {
+    char (*names)[HAKEN_PORT_MAX];
+    uint32_t max;
+    uint32_t n;
+} tNames;
+
+static bool names_visit(const char * name, snd_seq_addr_t addr, void * context) {
+    tNames * l = context;
+
+    (void)addr;
+
+    if (find(true, name, NULL)) {   // a port both ways
+        snprintf(l->names[l->n], HAKEN_PORT_MAX, "%s", name);
+        l->n++;
+    }
+    return l->n >= l->max;
+}
+
+uint32_t haken_midi_port_names(char names[][HAKEN_PORT_MAX], uint32_t max) {
+    tNames l = {
+        names, max, 0
+    };
+
+    if (max > 0) {
+        each_port(false, names_visit, &l);
+    }
+    return l.n;
+}
+
 #else
 
 static void read_proc(const MIDIPacketList * list, void * readRef, void * srcRef) {
@@ -812,6 +1211,12 @@ static uint64_t host_ticks(double ms) {
     return (uint64_t)(ms * (double)frequency.QuadPart / 1000.0);
 }
 
+#elif defined (__linux__)
+
+static uint64_t host_ticks(double ms) {
+    return (uint64_t)(ms * 1e6);
+}
+
 #else
 
 static uint64_t host_ticks(double ms) {
@@ -853,7 +1258,7 @@ static void dump_send(const tHakenMessage * m, double pauseMs) {
 }
 
 bool haken_midi_send(const tHakenMessage * m) {
-#if !defined (_WIN32)
+#if !defined (_WIN32) && !defined (__linux__)
     Byte     buffer[1024];
 #endif
     uint32_t sent = 0;
@@ -874,8 +1279,8 @@ bool haken_midi_send(const tHakenMessage * m) {
     gSegmentNext            = (gSegmentNext + 1) % SEND_SEGMENTS;
     gScheduled             += m->length / 3;
 
-#if defined (_WIN32)
-    for ( ; sent < m->length; sent += 3) {   // notes §17
+#if defined (_WIN32) || defined (__linux__)
+    for ( ; sent < m->length; sent += 3) {   // notes §17, §18
         queue_message(&m->bytes[sent], gNextSendAt);
         gNextSendAt += gap;
     }
@@ -942,7 +1347,7 @@ uint64_t haken_midi_sent(void) {
 void haken_midi_flush(void) {
     uint64_t sent = haken_midi_sent();
 
-#if defined (_WIN32)
+#if defined (_WIN32) || defined (__linux__)
     queue_clear();
 #else
     if (gDest != 0) {
