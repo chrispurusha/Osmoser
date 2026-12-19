@@ -324,3 +324,141 @@ three tries, then the old fixed wait).
 - External MIDI: the Osmose has a "Poly aftertouch" playing mode, and its Pressure (key depth) and Aftertouch can
   each be assigned to ch. press, poly at, bend or a cc - the key's depth as poly pressure, without MPE.
 
+
+## 2026-12-18 - the HAKEN pages on the instrument
+
+On "abyss lands", firmware 10.52, from the new MATRIX page:
+
+- **The configuration reply carries the whole matrix**, decimal constants as MatDecHi/Lo before MatVal 49 (.50,
+  .10, .01, .90, .70, .60, .30 in this preset) and muted cells with bit 64 set in MatVal. Read and drawn correctly.
+- **Writes read back as sent**: a decimal .1234 (MatDecHi 12, MatDecLo 34, MatVal 49) into an empty cell, MatOp 122
+  to mute it (back as 49 + 64), MatVal 0 to clear it; a formula's W height by one s_Form_Poke pair (with its Neg
+  flag) and back. Each checked by a configuration or formula request straight after.
+- **The Thumbnail stream lists all 44 formulas** here, used or not - so it does not say which formulas exist.
+
+## 2026-12-18 - reading formulas: rate, and what an unused one holds
+
+On "abyss lands" (22 formulas in the matrix), `OSMOSER_TIMING=1` on the HAKEN page:
+
+| Requests out at once | Time for all 44 | Content |
+|---|---|---|
+| 1 | 4.43 s | the same checksum every run |
+| 2, 4, 6, 8 | 2.52 s | same |
+| 16, 44 | 2.50 s (with a 6 s timeout) | same |
+
+- **The instrument answers about one formula every 57 ms** (a Form_Poke stream of about 80 messages), whatever is
+  queued: every request is kept and answered in order. One at a time adds a round trip each. (With a 0.6 s timeout
+  the 16- and 44-deep runs looked as if requests were lost; they were only late.)
+- **A formula the matrix does not use is a fresh formula**: all 22 unused (A'..V') matched `kFormulaBase` in every
+  id. The 22 in use differed from it in 2 to 17 of 79 ids, about 9 on average.
+- Reading only the formulas the matrix uses: **1.27 s**, from 4.43 s.
+
+## 2026-12-18 - clearing the matrix keeps the formulas; partial formula writes
+
+- **MatOp 125 (clear) empties the matrix and nothing else.** Formula A, changed by a Form_Poke to 41=20 42=60,
+  read back the same after the clear; the configuration reply afterwards had no matrix cells. So a template cannot
+  send its formulas as differences from a fresh one. (HakenMidi.h's archive retrieval, ccDInfo cfRetrieveArch,
+  would reset to defaults, but stays in that state until curGloToFlash, a flash write - not tried.)
+- **A Form_Poke stream with only some ids changes only those.** A block switch on our verified layout now sends
+  each changed formula's changed ids: osc 2 -> osc 2 + unison + LFO wrote 636 ids where whole formulas were 790
+  (810 messages, 2.1 s), every formula read back as written. Most of what is left is the 8 formulas new to the
+  layout, which the instrument holds in an unknown state and so go whole.
+- The value check after that switch reported Polyphony sent 0.400 / holds 0.500 and Filter 2 Type and Slope off,
+  the same with whole formulas. Two bugs, both fixed (subtractive.c notes §63): Voices defaulted to 0.4, not one
+  of its steps; and the read-back took a switched-off block's type (Filter 2, Osc 2, Osc 3) from whatever an
+  earlier sound had left on the instrument. After the fix: 0 of 83 differ, both for that switch and for switching
+  Osc 3 and Filter 2 off (which sends no formulas: 127 messages).
+
+## 2026-12-18 - the FM template on the instrument
+
+- **The template code was shared out first** (`templateParts.c`, `template.h`): the subtractive template send was
+  recorded with `OSMOSER_DUMP_SENDS` before and after, matrix cleared each time - byte for byte the same, the only
+  difference a keepalive at the end. The same again after `graphics.c` went through the template interface.
+- **The FM template went in first time**: 30 formulas, 2656 messages, 7.5 s; every formula read back as written,
+  0 of 42 controls differ. A cold start reads "Osmoser FM" and recognises the layout from m48 (0x1000 + algorithm).
+- **An algorithm switch** (5 -> 1) rewrote the four level formulas (316 ids) and mended the cells: 398 messages,
+  4.0 s, all 30 formulas as written, 0 of 42 differ, and a cold start shows 4>3>2>1.
+- Not heard yet: the edit buffer was left holding it for the owner.
+
+## 2026-12-18 - the FM template measured
+
+Notes played over the haken port with pressure (ch 2, D1 7F) and captured on QU-24 3/4, under
+/Volumes/ext-ssd/Captures/Osmoser/fm; macros set straight over MIDI between notes.
+
+- **Pitch exact**: ratio 1 plays 523.22 Hz on C (as the subtractive template), ratio 4 2092.90 Hz.
+- **The In column is phase modulation, 1.0 = 2 pi rad** (User's Guide): carrier ratio 4, modulator 1, Index 0.02 /
+  0.05 / 0.1 gave first sidebands at -24.4 / -16.3 / -10.0 dB; Bessel J1/J0 at 2 pi x Index: -24.0 / -16.0 / -9.6.
+  At 1:1 the lower sidebands fold onto the harmonics and the result depends on the modulator's phase, so a plain
+  sine-PM fit there is meaningless - use a ratio whose sidebands stand apart.
+- **A DSF with a cell in its S column is never a pure sine**: S = 0 (formFloat -7.6e-37) still plays harmonics
+  26.1, 52.2 dB down, whatever the level (not the output stage); a negative S changes nothing; clearing the cell
+  gives a pure sine. Bright now adds and clears the cell (fm.c notes §9).
+- **Feedback**: operator 4 on itself is clean up to 0.175 of a cycle, a light hash 26 dB down at 0.2, mostly noise
+  by 0.225 (harmonic-to-noise -12 dB). Full scale was half a cycle (the top half of the dial was noise); now 0.2.
+- **Four carriers at full**, in phase, peak at -15.3 dBFS against -27.2 for one: the 1 / count heights add up to
+  one carrier at full, no clipping.
+- **Mod envelope** with Env Amount 1, Index 0.1, sustain 0.3: sidebands from about -11 dB at the onset to -20.5 dB
+  by 0.25 s (predicted -20.5), held, then falling on release.
+- A template send once needed its mend round: 17 of 18 cells at the check (a routing cell lost in the deaf spell,
+  subtractive.c notes §27); mended, then checked clean.
+- A trap for the capture helper: an empty argument passed to `osmose_probe seq` ("400" read as the bytes) sent no
+  note at all, and the capture was the noise floor - not the Osmose going quiet.
+
+## 2026-12-18 - stability and comms pass
+
+All on the Osmose, edit buffer only, sends spaced at least 6 s apart and each from a cleared matrix.
+
+- **The instrument clears its own matrix announcement mid-send.** During a template send it sometimes sends All
+  Sound Off on channels 1-4, then MatOp 125 and 119, by itself (twice in one FM send, not in another), apparently
+  rebuilding its voices after the bank or oscillator types change. Our own clear is not echoed. So MatOp 125 does
+  NOT reliably mean "the player chose a preset": a rule that let a send go on that announcement stopped a good send
+  at 3.2 s, and was taken out again (graphics.c notes §23).
+- **Letting go of a send** (graphics.c notes §23): the instrument going away, a reply that never comes, formulas
+  that never come back and a layout that will not land all end the send the same way: everything still queued is
+  dropped from CoreMIDI and every check forgotten. Tested by announcing a preset change 2 s into a send: nothing
+  more went out.
+- **The panel is live during the formula check** (graphics.c notes §18). An edit and an algorithm switch made then
+  both landed: the switch waited for the check (it is a layout change) and then ran, 3.0-3.7 s, and the value
+  check was clean (0 of 42). A configuration the instrument sends during our send no longer reads values back into
+  the panel: the first try took the algorithm back from one, so the waiting switch went out as no change at all.
+- **Message pace 0.8 ms, from 1.1** (hakenMidi.c notes §3): three FM at 0.8, three at 0.6 and three subtractive
+  at 0.8 all landed whole at the first check, every formula as written, values clean. 0.6 saved only another 0.1 s.
+- **No pause after the clear, 100 ms after FM's types** (subtractive.c notes §27, fm.c notes §7): three
+  subtractive and three FM sent alternately (so the types changed every time), and three FM over FM, all whole at
+  the first check.
+- **Send times**: subtractive 8.1 -> 6.6 s, FM 7.5 -> 5.5 s, an FM algorithm switch about 3.7 s. A subtractive block
+  switch still takes about 10 s: it waits the full 5 s settle after the routing cells before reading back.
+- **Filter 2's Routing read back wrong while Filter 2 was off**: the value check said control 70 sent 1, holds 0.
+  The layout clears the series bit with Filter 2 off, and the read-back turned SERIES into PARALLEL. Fixed
+  (subtractive.c notes §63).
+- **The MIDI reader took a status byte as data.** A clock or active-sensing byte inside a message made, for
+  instance, controller 248 on channel 1, written past `ch1[128]`. A fuzz harness (scratchpad, not in the repo)
+  feeding a real configuration reply in random packet sizes with real-time bytes sprinkled in broke the old reader
+  in every one of 50 runs (1238 writes out of range); the new one (hakenMidi.c notes §15) parsed all 50 to the
+  clean reply's preset, and random bytes and Haken-shaped streams ran clean under AddressSanitizer and UBSan.
+- **A user-names reply published 128 false presets.** Task 32 is answered with a Name stream per slot ("-" for an
+  empty one) between Task 54 and 55, then a full configuration; every Name was taken as a configuration's end. Now
+  a Name ends a reply only after a MatOp 126 has opened one (hakenMidi.c notes §16): the same reply fed through
+  the reader publishes one configuration, "Osmoser FM".
+
+## 2026-12-18 - the drum template
+
+A DRUM tab (`src/drum.c`, `code-notes/drum.c.md`): a 16-mode BiqBank in bank A struck by low-passed noise from
+Osc/Filter bank 1, which is also mixed in as a noise layer, with a pitch sweep at the strike. It landed at the first
+send: 18 formulas as written, 3.7 s, value check 0 of 21. What the captures (`/Volumes/ext-ssd/Captures/Osmoser/drum/`)
+found and fixed:
+
+- **Single-cycle SGs triggered by W fire again at note-off** on the Osmose: every release struck the drum a second
+  time (with the noise layer up, a burst as loud as the first). With the trigger cell emptied there was none. The
+  envelopes are now dual SGs, which trigger on the touch alone (§7). Not seen on the subtractive and FM templates,
+  whose envelopes are gated, so a release retrigger there is masked - worth a look.
+- **An Osc/Filter filter with no B column self-oscillates**: B 0 is full resonance. The "noise" was a 919 Hz tone with
+  harmonics and the cutoff did nothing until a constant 1 went into the B column (§8).
+- **BiqBank decay**: T60 = 2.7 s x 10^(-5 (B - 0.5)) at 262 Hz, so below B 0.4 the modes ring for tens of seconds and
+  All Sound Off does not stop them. The first Decay range (B 0.005-2) rang on and on; it is now a time, 20 ms to 8 s (§5).
+- **The column properties** behave as the Guide says (§6): sF spaces mode n at F (1 + sF (n - 1)), qF adds
+  (n - 1)^2 qF F, sA darkens (3 leaves the fundamental alone), sB damps the upper modes (past 0.3 only the
+  fundamental). The first Ring default (sB 0.7) left one partial; Ring now spans sB 0-0.3.
+- A trap in the measuring, not the instrument: `osmose_probe seq` takes strict (bytes, ms) pairs, so two delays in
+  a row shifted every later group and the notes never went out - a run of "silent" captures.
+

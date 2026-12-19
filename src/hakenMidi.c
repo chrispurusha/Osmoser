@@ -18,28 +18,43 @@
  */
 // Notes: Docs/code-notes/hakenMidi.c.md - "// notes §k" refers there.
 
+#if defined (_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <mmsystem.h>
+#include <ctype.h>
+#else
 #include <CoreMIDI/CoreMIDI.h>
 #include <CoreFoundation/CoreFoundation.h>
+#endif
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <strings.h>
 #include <unistd.h>
+#if !defined (_WIN32)
 #include <mach/mach_time.h>
+#endif
 
 #include "hakenMidi.h"
 
 #define STREAM_MAX       (512)
-#define SEND_GAP_MS      (1.1) // notes §3: the Haken Editor's own pace for firmware files
-#define SEND_PER_LIST    (32)  // messages per packet list, each with its own time stamp
+#define SEND_GAP_MS      (send_gap_ms()) // notes §3: 0.8 ms; the Haken Editor's own pace is 1.1
+#define SEND_PER_LIST    (32)            // messages per packet list, each with its own time stamp
 
+#if defined (_WIN32)
+static HMIDIIN         gSource;
+static HMIDIOUT        gDest;
+#else
 static MIDIClientRef   gClient;
 static MIDIPortRef     gInPort;
 static MIDIPortRef     gOutPort;
 static MIDIEndpointRef gSource;
 static MIDIEndpointRef gDest;
+#endif
 static void            (*gWake)(void);
 
 static pthread_mutex_t gLock   = PTHREAD_MUTEX_INITIALIZER;
@@ -49,10 +64,12 @@ static tHakenPreset    gPreset;    // under gLock
 // receive-thread state for the preset being read
 static tHakenPreset    gReading;
 static bool            gInMatrix;
+static bool            gConfigOpen;      // notes §16: a configuration reply has begun (MatOp 126)
 static uint8_t         gRow, gCol;
 static uint8_t         gLowBits;
 static bool            gLowIsExtended;   // cc97 (m49..m90) rather than cc86
 static uint8_t         gFormSel;
+static uint8_t         gDecHi, gDecLo;   // notes §13: the digits for the next MatVal 49
 static _Atomic bool    gPresetChanged;
 
 // receive-thread state, touched only by read_proc
@@ -71,7 +88,73 @@ static const char * hardware_name(uint8_t field) {
     return (field < (sizeof(kNames) / sizeof(kNames[0]))) ? kNames[field] : "Unknown";
 }
 
+static void keep_bytes(tHakenBytes * into) {
+    into->length = (gStreamLength < sizeof(into->bytes)) ? gStreamLength : (uint32_t)sizeof(into->bytes);
+    memcpy(into->bytes, gStreamBytes, into->length);
+}
+
+// notes §13: what the configuration reply carries besides the matrix and Mat_Poke
+static void keep_stream(void) {
+    switch (gStream) {
+        case kHakenStreamText:
+        {
+            uint32_t o = 0;
+
+            for (uint32_t i = 0; (i < gStreamLength) && ((o + 1) < sizeof(gReading.conText)); i++) {
+                if (gStreamBytes[i] != 0) {
+                    gReading.conText[o++] = (char)gStreamBytes[i];
+                }
+            }
+
+            gReading.conText[o] = '\0';
+            break;
+        }
+
+        case kHakenStreamGraph:
+        case kHakenStreamGraph + 1:
+        case kHakenStreamGraph + 2:
+            keep_bytes(&gReading.graph[gStream - kHakenStreamGraph]);
+            break;
+
+        case kHakenStreamGraphT0:
+        case kHakenStreamGraphT0 + 1:
+            keep_bytes(&gReading.graphT[gStream - kHakenStreamGraphT0]);
+            break;
+
+        case kHakenStreamKinetic:
+            keep_bytes(&gReading.kinetic);
+            break;
+
+        case kHakenStreamBiqSin:
+            keep_bytes(&gReading.biqSin);
+            break;
+
+        case kHakenStreamConv:
+            keep_bytes(&gReading.conv);
+            break;
+
+        case kHakenStreamThumb:
+            memset(gReading.thumbKnown, 0, sizeof(gReading.thumbKnown));
+
+            for (uint32_t i = 0; (i + 3) < gStreamLength; i += 4) {
+                uint8_t f = gStreamBytes[i];
+
+                if (f < (HAKEN_FORMULAS + 4)) {
+                    memcpy(gReading.thumb[f], &gStreamBytes[i + 1], 3);
+                    gReading.thumbKnown[f] = true;
+                }
+            }
+
+            break;
+
+        default:
+            break;
+    }
+}
+
 static void end_stream(void) {
+    keep_stream();
+
     if (gStream == kHakenStreamMat) {
         for (uint32_t i = 0; (i + 1) < gStreamLength; i += 2) {
             gReading.matPoke[gStreamBytes[i] & 0x7F] = gStreamBytes[i + 1];
@@ -88,8 +171,10 @@ static void end_stream(void) {
         pthread_mutex_unlock(&gLock);
     }
 
-    if (gStream == kHakenStreamName) {
+    if ((gStream == kHakenStreamName) && gConfigOpen) {   // notes §16: not the names of a preset list
         char     name[HAKEN_NAME_MAX];
+
+        gConfigOpen            = false;
         uint32_t o = 0;
 
         for (uint32_t i = 0; (i < gStreamLength) && ((o + 1) < sizeof(name)); i++) {
@@ -118,8 +203,10 @@ static void matrix_cc(uint8_t cc, uint8_t value) {
         if (value == kHakenMatClear) {   // notes §7: the instrument loaded another preset
             atomic_store(&gPresetChanged, true);
         } else if (value == kHakenMatStart) {
-            gInMatrix = true;
+            gInMatrix   = true;
+            gConfigOpen = true;
             memset(gReading.matrix, 0, sizeof(gReading.matrix));
+            memset(gReading.matDec, 0, sizeof(gReading.matDec));
         } else if (value == kHakenMatNoHilite) {
             gInMatrix = false;
         }
@@ -127,8 +214,16 @@ static void matrix_cc(uint8_t cc, uint8_t value) {
         gRow = value;
     } else if (cc == kHakenCcCol) {
         gCol = value;
+    } else if (cc == kHakenCcMatDecHi) {
+        gDecHi = value;
+        gDecLo = 0;
+    } else if (cc == kHakenCcMatDecLo) {
+        gDecLo = value;
     } else if ((cc == kHakenCcMatVal) && gInMatrix && (gRow < HAKEN_ROWS) && (gCol < HAKEN_COLUMNS)) {
         gReading.matrix[gRow][gCol] = value;
+        gReading.matDec[gRow][gCol] = ((value & ~kHakenMatMuted) == kHakenMatDec) ? (uint16_t)((gDecHi * 100) + gDecLo) : 0;
+        gDecHi                      = 0;
+        gDecLo                      = 0;
     } else if (cc == kHakenCcFormSel) {
         gFormSel = value;
     }
@@ -248,53 +343,319 @@ static uint32_t message_length(uint8_t status) {
     }
 }
 
+// notes §15: bytes as MIDI defines them - real-time bytes anywhere, a status byte ends what it interrupts, a message
+// may run on into the next packet - so a message never takes a status byte as data
+static uint32_t parse_bytes(const uint8_t * data, uint32_t length) {
+    static uint8_t  running;
+    static uint8_t  m[3];
+    static uint32_t have;
+    static bool     inSysEx;
+    uint32_t        count = 0;
+
+    for (uint32_t i = 0; i < length; i++) {
+        uint8_t b = data[i];
+
+        if (b >= 0xF8) {                // real-time: clock, start, stop, active sensing ...
+            continue;
+        }
+
+        if (b == 0xF0) {
+            inSysEx = true;
+            running = 0;
+            continue;
+        }
+
+        if (b >= 0xF1) {                // system common (0xF7 ends a SysEx): no running status after it
+            inSysEx = false;
+            running = 0;
+            continue;
+        }
+
+        if (b & 0x80) {
+            inSysEx = false;
+            running = b;
+            have    = 0;
+            continue;
+        }
+
+        if (inSysEx || (running == 0)) {
+            continue;
+        }
+        m[0]        = running;
+        m[1 + have] = b;
+        have++;
+
+        if ((1 + have) == message_length(running)) {
+            message(m, 1 + have);
+            have = 0;
+            count++;
+        }
+    }
+
+    return count;
+}
+
+#if defined (_WIN32)
+
+// notes §17: what CoreMIDI does on the Mac, on winmm - the ports by name, the input callback, and a thread that
+// sends each message at its time
+static void received(const uint8_t * bytes, uint32_t length) {
+    uint32_t count = parse_bytes(bytes, length);
+
+    pthread_mutex_lock(&gLock);
+    gDevice.heard     = true;
+    gDevice.received += count;
+    pthread_mutex_unlock(&gLock);
+
+    if (gWake != NULL) {
+        gWake();
+    }
+}
+
+static void CALLBACK in_proc(HMIDIIN in, UINT message, DWORD_PTR instance, DWORD_PTR param1, DWORD_PTR param2) {
+    (void)in;
+    (void)instance;
+    (void)param2;
+
+    if (message == MIM_DATA) {
+        uint8_t bytes[3] = {(uint8_t)(param1 & 0xFF), (uint8_t)((param1 >> 8) & 0xFF), (uint8_t)((param1 >> 16) & 0xFF)};
+
+        received(bytes, (bytes[0] >= 0xF8) ? 1 : message_length(bytes[0]));
+    }
+}
+
+static const char * strcasestr(const char * text, const char * wanted) {
+    size_t n = strlen(wanted);
+
+    for ( ; *text != '\0'; text++) {
+        if (_strnicmp(text, wanted, n) == 0) {
+            return text;
+        }
+    }
+
+    return (n == 0) ? text : NULL;
+}
+
+static void port_name(bool input, UINT index, char * out, size_t size) {
+    out[0] = '\0';
+
+    if (input) {
+        MIDIINCAPSA caps;
+
+        if (midiInGetDevCapsA(index, &caps, sizeof(caps)) == MMSYSERR_NOERROR) {
+            snprintf(out, size, "%s", caps.szPname);
+        }
+    } else {
+        MIDIOUTCAPSA caps;
+
+        if (midiOutGetDevCapsA(index, &caps, sizeof(caps)) == MMSYSERR_NOERROR) {
+            snprintf(out, size, "%s", caps.szPname);
+        }
+    }
+}
+
+// notes §17: Windows names a device's second port "MIDIIN2 (name)" one way and "MIDIOUT2 (name)" the other
+static void without_direction(const char * name, char * out, size_t size) {
+    const char * open = strchr(name, '(');
+
+    if (((strncmp(name, "MIDIIN", 6) == 0) || (strncmp(name, "MIDIOUT", 7) == 0)) && (open != NULL)) {
+        snprintf(out, size, "%s", open);
+    } else {
+        snprintf(out, size, "%s", name);
+    }
+}
+
+static int find(bool input, const char * wanted) {
+    char name[HAKEN_PORT_MAX];
+    char core[HAKEN_PORT_MAX];
+    char wantedCore[HAKEN_PORT_MAX];
+    UINT count = input ? midiInGetNumDevs() : midiOutGetNumDevs();
+
+    without_direction(wanted, wantedCore, sizeof(wantedCore));
+
+    for (int pass = 0; pass < 2; pass++) {   // a whole name first: "Osmose" is part of "(Osmose)", port 2's
+        for (UINT i = 0; i < count; i++) {
+            port_name(input, i, name, sizeof(name));
+            without_direction(name, core, sizeof(core));
+
+            if ((pass == 0) ? (_stricmp(core, wantedCore) == 0) : (strcasestr(core, wantedCore) != NULL)) {
+                return (int)i;
+            }
+        }
+    }
+
+    return -1;
+}
+
+#define OUT_QUEUE    (1 << 16)
+
+typedef struct {
+    uint64_t at;
+    DWORD    message;
+} tQueued;
+
+static tQueued         gQueue[OUT_QUEUE];
+static uint32_t        gQueueHead, gQueueTail;
+static pthread_mutex_t gQueueLock = PTHREAD_MUTEX_INITIALIZER;
+
+static uint64_t mach_absolute_time(void) {
+    LARGE_INTEGER now;
+
+    QueryPerformanceCounter(&now);
+    return (uint64_t)now.QuadPart;
+}
+
+static void * sender(void * unused) {
+    (void)unused;
+
+    for ( ; ;) {
+        uint64_t now = mach_absolute_time();
+
+        pthread_mutex_lock(&gQueueLock);
+
+        while ((gQueueHead != gQueueTail) && (gQueue[gQueueHead].at <= now)) {
+            if (gDest != NULL) {
+                midiOutShortMsg(gDest, gQueue[gQueueHead].message);
+            }
+            gQueueHead = (gQueueHead + 1) % OUT_QUEUE;
+        }
+        pthread_mutex_unlock(&gQueueLock);
+        Sleep(1);
+    }
+
+    return NULL;
+}
+
+static bool queue_message(const uint8_t * bytes, uint64_t at) {
+    bool queued = false;
+
+    pthread_mutex_lock(&gQueueLock);
+
+    if (((gQueueTail + 1) % OUT_QUEUE) != gQueueHead) {
+        gQueue[gQueueTail] = (tQueued){
+            at, (DWORD)bytes[0] | ((DWORD)bytes[1] << 8) | ((DWORD)bytes[2] << 16)
+        };
+        gQueueTail         = (gQueueTail + 1) % OUT_QUEUE;
+        queued             = true;
+    }
+    pthread_mutex_unlock(&gQueueLock);
+    return queued;
+}
+
+static void queue_clear(void) {
+    pthread_mutex_lock(&gQueueLock);
+    gQueueHead = gQueueTail;
+    pthread_mutex_unlock(&gQueueLock);
+}
+
+void haken_midi_init(void ( *wake )(void)) {
+    pthread_t thread;
+
+    gWake = wake;
+    timeBeginPeriod(1);
+    pthread_create(&thread, NULL, sender, NULL);
+    pthread_detach(thread);
+}
+
+void haken_midi_disconnect(void) {
+    queue_clear();
+    pthread_mutex_lock(&gQueueLock);
+
+    if (gSource != NULL) {
+        midiInStop(gSource);
+        midiInReset(gSource);
+        midiInClose(gSource);
+    }
+
+    if (gDest != NULL) {
+        midiOutReset(gDest);
+        midiOutClose(gDest);
+    }
+    gSource = NULL;
+    gDest   = NULL;
+    pthread_mutex_unlock(&gQueueLock);
+
+    pthread_mutex_lock(&gLock);
+    gDevice = (tHakenDevice){
+        0
+    };
+    pthread_mutex_unlock(&gLock);
+}
+
+// notes §2, §17
+bool haken_midi_connect(const char * portName) {
+    static const char *const kDefaults[]           = {"haken", "EaganMatrix", "Continuum"};
+    char                     found[HAKEN_PORT_MAX] = {0};
+    int                      source                = -1;
+    int                      dest                  = -1;
+    HMIDIIN                  in                    = NULL;
+    HMIDIOUT                 out                   = NULL;
+
+    haken_midi_disconnect();
+
+    if (portName != NULL) {
+        source = find(true, portName);
+        dest   = find(false, portName);
+    }
+
+    for (size_t i = 0; (portName == NULL) && (source < 0) && (i < (sizeof(kDefaults) / sizeof(kDefaults[0]))); i++) {
+        source = find(true, kDefaults[i]);
+        dest   = find(false, kDefaults[i]);
+    }
+
+    if ((source < 0) || (dest < 0)) {
+        return false;
+    }
+
+    if (midiOutOpen(&out, (UINT)dest, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) {
+        return false;
+    }
+
+    if (midiInOpen(&in, (UINT)source, (DWORD_PTR)in_proc, 0, CALLBACK_FUNCTION) != MMSYSERR_NOERROR) {
+        midiOutClose(out);
+        return false;
+    }
+    midiInStart(in);
+    port_name(false, (UINT)dest, found, sizeof(found));
+
+    pthread_mutex_lock(&gQueueLock);
+    gSource           = in;
+    gDest             = out;
+    pthread_mutex_unlock(&gQueueLock);
+
+    pthread_mutex_lock(&gLock);
+    gDevice.connected = true;
+    snprintf(gDevice.port, sizeof(gDevice.port), "%s", found);
+    pthread_mutex_unlock(&gLock);
+
+    haken_midi_request_config();
+    return true;
+}
+
+uint32_t haken_midi_port_names(char names[][HAKEN_PORT_MAX], uint32_t max) {
+    uint32_t n = 0;
+
+    for (UINT i = 0; (i < midiOutGetNumDevs()) && (n < max); i++) {
+        port_name(false, i, names[n], HAKEN_PORT_MAX);
+
+        if (find(true, names[n]) >= 0) {   // a port both ways
+            n++;
+        }
+    }
+
+    return n;
+}
+
+#else
+
 static void read_proc(const MIDIPacketList * list, void * readRef, void * srcRef) {
     (void)readRef;
     (void)srcRef;
     const MIDIPacket * packet = &list->packet[0];
-    static uint8_t     running;
     uint32_t           count  = 0;
 
     for (UInt32 p = 0; p < list->numPackets; p++) {
-        uint32_t i = 0;
-
-        while (i < packet->length) {
-            uint8_t b = packet->data[i];
-            uint8_t m[3];
-
-            if (b == 0xF0) {
-                while ((i < packet->length) && (packet->data[i] != 0xF7)) {
-                    i++;
-                }
-                i++;
-                continue;
-            }
-
-            if (b >= 0xF0) {
-                i++;
-                continue;
-            }
-
-            if (b & 0x80) {
-                running = b;
-                i++;
-            }
-
-            if (running == 0) {
-                i++;
-                continue;
-            }
-            uint32_t length = message_length(running);
-
-            m[0] = running;
-
-            for (uint32_t k = 1; k < length; k++) {
-                m[k] = (i < packet->length) ? packet->data[i++] : 0;
-            }
-
-            message(m, length);
-            count++;
-        }
+        count += parse_bytes(packet->data, packet->length);
         packet = MIDIPacketNext(packet);
     }
 
@@ -409,6 +770,20 @@ uint32_t haken_midi_port_names(char names[][HAKEN_PORT_MAX], uint32_t max) {
     return n;
 }
 
+#endif
+
+// notes §3: OSMOSER_SEND_GAP_MS overrides the pace, a test aid
+static double send_gap_ms(void) {
+    static double gap = 0.0;
+
+    if (gap == 0.0) {
+        const char * text = getenv("OSMOSER_SEND_GAP_MS");
+
+        gap = ((text != NULL) && (atof(text) >= 0.2)) ? atof(text) : 0.8;
+    }
+    return gap;
+}
+
 // notes §3: one message every SEND_GAP_MS, scheduled by timestamp so nothing waits here, and in order
 static uint64_t     gNextSendAt; // host time the next message may go
 
@@ -425,6 +800,19 @@ static tSendSegment gSegments[SEND_SEGMENTS];
 static uint32_t     gSegmentNext;
 static uint64_t     gScheduled;
 
+#if defined (_WIN32)
+
+static uint64_t host_ticks(double ms) {
+    static LARGE_INTEGER frequency;
+
+    if (frequency.QuadPart == 0) {
+        QueryPerformanceFrequency(&frequency);
+    }
+    return (uint64_t)(ms * (double)frequency.QuadPart / 1000.0);
+}
+
+#else
+
 static uint64_t host_ticks(double ms) {
     static mach_timebase_info_data_t tb;
 
@@ -434,8 +822,39 @@ static uint64_t host_ticks(double ms) {
     return (uint64_t)((ms * 1e6) * tb.denom / tb.numer);
 }
 
+#endif
+
+// notes §14: OSMOSER_DUMP_SENDS=<path> - a test aid, every message and pause written out, to compare two builds
+static void dump_send(const tHakenMessage * m, double pauseMs) {
+    static FILE * f;
+    const char *  path = getenv("OSMOSER_DUMP_SENDS");
+
+    if (path == NULL) {
+        return;
+    }
+
+    if (f == NULL) {
+        f = fopen(path, "w");
+    }
+
+    if (f == NULL) {
+        return;
+    }
+
+    if (m == NULL) {
+        fprintf(f, "pause %.0f\n", pauseMs);
+    } else {
+        for (uint32_t i = 0; (i + 2) < m->length; i += 3) {
+            fprintf(f, "%02X %02X %02X\n", m->bytes[i], m->bytes[i + 1], m->bytes[i + 2]);
+        }
+    }
+    fflush(f);
+}
+
 bool haken_midi_send(const tHakenMessage * m) {
+#if !defined (_WIN32)
     Byte     buffer[1024];
+#endif
     uint32_t sent = 0;
     uint64_t now  = mach_absolute_time();
     uint64_t gap  = host_ticks(SEND_GAP_MS);
@@ -443,6 +862,7 @@ bool haken_midi_send(const tHakenMessage * m) {
     if ((gDest == 0) || (m->length == 0)) {
         return false;
     }
+    dump_send(m, 0.0);
 
     if (gNextSendAt < now) {
         gNextSendAt = now;
@@ -453,6 +873,12 @@ bool haken_midi_send(const tHakenMessage * m) {
     gSegmentNext            = (gSegmentNext + 1) % SEND_SEGMENTS;
     gScheduled             += m->length / 3;
 
+#if defined (_WIN32)
+    for ( ; sent < m->length; sent += 3) {   // notes §17
+        queue_message(&m->bytes[sent], gNextSendAt);
+        gNextSendAt += gap;
+    }
+#else
     while (sent < m->length) {
         MIDIPacketList * list   = (MIDIPacketList *)buffer;
         MIDIPacket *     packet = MIDIPacketListInit(list);
@@ -465,12 +891,15 @@ bool haken_midi_send(const tHakenMessage * m) {
 
         MIDISend(gOutPort, gDest, list);
     }
+#endif
     return true;
 }
 
 // notes §9: nothing goes out for this long after what was sent last
 void haken_midi_pause(double ms) {
     uint64_t now = mach_absolute_time();
+
+    dump_send(NULL, ms);
 
     if (gNextSendAt < now) {
         gNextSendAt = now;
@@ -512,9 +941,13 @@ uint64_t haken_midi_sent(void) {
 void haken_midi_flush(void) {
     uint64_t sent = haken_midi_sent();
 
+#if defined (_WIN32)
+    queue_clear();
+#else
     if (gDest != 0) {
         MIDIFlushOutput(gDest);
     }
+#endif
     memset(gSegments, 0, sizeof(gSegments));
     gSegments[0] = (tSendSegment){
         0, 0, sent

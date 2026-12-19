@@ -46,21 +46,39 @@ typedef struct {
     uint8_t  dspUsage[4];            // notes §10: percent per DSP 1..3, from the heartbeat (0: not reported)
 } tHakenDevice;
 
-#define HAKEN_ROWS        (17)
-#define HAKEN_COLUMNS     (61)
-#define HAKEN_MACROS      (49)        // 1..48 used: i..vi, m7..m48
-#define HAKEN_FORMULAS    (45)        // 1..44 used: A..V, A'..V'
+#define HAKEN_ROWS            (17)
+#define HAKEN_COLUMNS         (61)
+#define HAKEN_MACROS          (49)    // 1..48 used: i..vi, m7..m48
+#define HAKEN_FORMULAS        (45)    // 1..44 used: A..V, A'..V'
+
+#define HAKEN_GRAPH_POINTS    (48)
+#define HAKEN_TEXT_MAX        (258)
+
+// notes §13: the bank property and convolution streams, as many bytes as arrived
+typedef struct {
+    uint8_t  bytes[HAKEN_GRAPH_POINTS];
+    uint32_t length;
+} tHakenBytes;
 
 // notes §4: the edit buffer as the last configuration reply and formula replies described it
 typedef struct {
-    uint32_t serial;                                // goes up each time a configuration reply completes
-    uint8_t  matrix[HAKEN_ROWS][HAKEN_COLUMNS];     // 0: no connection
-    uint8_t  matPoke[128];                          // s_Mat_Poke values by id
-    double   macro[HAKEN_MACROS];                   // as the instrument holds them: i..vi 0..1, m7.. -1..1
-    uint8_t  ch1[128];                              // channel 1 controllers (Pre, Post, ReciMix, ...)
-    uint8_t  formula[HAKEN_FORMULAS][128];          // s_Form_Poke values by formula and id
-    bool     formulaRead[HAKEN_FORMULAS];
-    uint32_t formulaSerial;                         // goes up each time a formula reply completes
+    uint32_t    serial;                                // goes up each time a configuration reply completes
+    uint8_t     matrix[HAKEN_ROWS][HAKEN_COLUMNS];     // 0: no connection; +64 muted (HakenMidi.h matDisBit)
+    uint16_t    matDec[HAKEN_ROWS][HAKEN_COLUMNS];     // notes §13: a decimal constant's four digits, .0001 .. .9999
+    char        conText[HAKEN_TEXT_MAX];
+    tHakenBytes graph[3];                              // s_Graph, s_GraphO1, s_GraphO2
+    tHakenBytes graphT[2];                             // s_GraphT0, s_GraphT1
+    tHakenBytes kinetic;
+    tHakenBytes biqSin;
+    tHakenBytes conv;
+    uint8_t     thumb[HAKEN_FORMULAS + 4][3];          // notes §13: s_Thumbnail by formula: lowest macro, SG/op, dimming
+    bool        thumbKnown[HAKEN_FORMULAS + 4];
+    uint8_t     matPoke[128];                          // s_Mat_Poke values by id
+    double      macro[HAKEN_MACROS];                   // as the instrument holds them: i..vi 0..1, m7.. -1..1
+    uint8_t     ch1[128];                              // channel 1 controllers (Pre, Post, ReciMix, ...)
+    uint8_t     formula[HAKEN_FORMULAS][128];          // s_Form_Poke values by formula and id
+    bool        formulaRead[HAKEN_FORMULAS];
+    uint32_t    formulaSerial;                         // goes up each time a formula reply completes
 } tHakenPreset;
 
 void haken_midi_init(void ( *wake )(void));

@@ -18,6 +18,13 @@ time stamps, so the call returns at once and CoreMIDI delivers them on time; any
 after the queue, so order holds. A template (~1,900 messages) takes about 2 s. Sent faster (16 messages every
 3 ms), a template now and then lost its tail; at this pace five in a row arrived whole (findings 2026-11-23).
 
+Since 2026-12-18 one message every 0.8 ms. Evenly paced, faster than the Haken Editor's 1.1 ms: three FM templates
+at 0.8 ms, three at 0.6 and three subtractive at 0.8 all landed whole at the first check, every formula as written
+and the value check clean; the subtractive send went from 8.1 to 7.1 s and the FM from 7.5 to 6.2. 0.6 bought only
+0.1 s more (the rest is pauses and the formula check), so 0.8 keeps the margin. `OSMOSER_SEND_GAP_MS=<ms>` sets
+another (0.2 at least) for testing - 1.1 if a template is ever seen losing its tail again. The earlier loss was in
+bursts (16 at once), not even pacing.
+
 ## 4. `tHakenPreset`
 
 The edit buffer as the replies describe it. A configuration reply is collected into a private copy - the matrix
@@ -66,3 +73,58 @@ the counts into line: what had gone by then is both the sent and the scheduled c
 Used when a check finds the template already in while a mend or a settling pause is still queued (graphics.c notes
 §10b). A flush can cut a matrix cell between its Row, Column and Value messages; that is harmless, since every cell
 sends its own Row and Column again.
+
+## 13. The rest of the configuration reply (2026-12-18, for the HAKEN pages)
+
+- **Decimal constants**: a cell holding .0001 .. .9999 arrives as MatDecHi (the first two digits), MatDecLo (the
+  last two, left out when 00), then MatVal 49. The digits are kept beside the cell as 0..9999; the instrument has no
+  constant with a whole and a fractional part.
+- **Muted cells** arrive with bit 64 set in MatVal (HakenMidi.h matDisBit), kept in the cell as is.
+- **Streams** kept for the editor: ConText (text), the three graphs and the two pitch-trim lists, Kinetic, BiqSin
+  and Conv (raw bytes, up to 48), and the Thumbnail stream - four bytes per formula: its number, its lowest macro
+  (127 none), its SG or delay tap and operator, and dimming bits - which tells which formulas exist without asking
+  for each.
+
+## 14. `OSMOSER_DUMP_SENDS` (a test aid)
+
+`OSMOSER_DUMP_SENDS=<path>` writes every message handed to `haken_midi_send()` (three hex bytes a line) and every
+pause to a file, so the bytes two builds send for the same action can be compared - how the move of the shared
+formula builders into templateParts.c was checked to change nothing (2026-12-18).
+
+## 15. `parse_bytes()`
+
+The bytes are read as MIDI defines them: a real-time byte (0xF8-0xFF: clock, active sensing) can fall anywhere,
+even inside another message, and is skipped; a status byte ends whatever message it interrupts; SysEx and the other
+system messages are skipped and cancel running status; a message may run on into the next packet. The reader before
+2026-12-18 took the next two bytes as a message's data whatever they were, so a clock byte inside a channel 1
+controller became controller 248 and wrote past `ch1[128]`. A fuzz harness (private, scratchpad) showed it on the
+first try: a real configuration reply re-cut into random packets with clock and active-sensing bytes sprinkled in
+broke the old reader at once, while the new one parsed all 50 re-cut copies to the same preset as the clean reply,
+and random bytes and Haken-shaped streams under AddressSanitizer and UBSan ran clean.
+
+## 16. Which Name ends a configuration
+
+A configuration reply opens with MatOp 126 and closes with the Name stream (§4). A user-names request (Task 32) is
+answered with Task 54, one Name stream per slot (128, "-" for an empty one), Task 55 - and then a full configuration.
+Taking every Name as the end of a reply published 128 false presets, named "-". A Name now ends a reply only after a
+MatOp 126 has opened one; the instrument's own reports open with it too (three monitored, 2026-12-18).
+
+
+## 17. Windows
+
+The Windows build (Docs/windows.md) replaces CoreMIDI with winmm, under `#if defined (_WIN32)`; the Mac compiles
+exactly what it did. What each piece stands in for:
+
+- **Ports by name.** `midiInGetDevCaps` / `midiOutGetDevCaps` names, matched without case. Windows' own USB MIDI
+  driver names a device's second and later ports "MIDIIN2 (name)" one way and "MIDIOUT2 (name)" the other, so
+  the direction is taken off before an input is matched to an output, and a whole name is tried before a part of
+  one - otherwise "Osmose" (port 1) would also match "(Osmose)", port 2's. Whether the Osmose's haken port shows
+  as "haken" there or only as port 2 is not known yet; Instrument > Port chooses it by hand either way.
+- **Input.** A `CALLBACK_FUNCTION` gets each short message whole (`MIM_DATA`) and hands it to `parse_bytes()`
+  (§15), then counts and wakes the panel as `read_proc()` does. SysEx is not asked for: Osmoser uses none.
+- **Timed output.** winmm has no time stamps, so each message is queued with the time CoreMIDI would have been given
+  (the same 0.8 ms pace, §3) and a thread sends whatever is due, waking every millisecond (`timeBeginPeriod(1)`).
+  At 0.8 ms a wake sends one or two; the order and the average pace are the Mac's. `haken_midi_flush()` empties the
+  queue, as `MIDIFlushOutput` does. The counts and times (§11) are the Mac's code, on `QueryPerformanceCounter`.
+- **One program per port.** A winmm port opened by one program cannot be opened by another, so the Haken Editor
+  and Osmoser cannot share the instrument at all, even for a moment.

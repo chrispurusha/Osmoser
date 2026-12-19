@@ -1,6 +1,6 @@
 # Osmoser
 
-A native macOS editor and librarian for the Expressive E Osmose and other instruments with Haken Audio's
+A native macOS (and, experimentally, Windows) editor and librarian for the Expressive E Osmose and other instruments with Haken Audio's
 EaganMatrix sound engine (Continuum, ContinuuMini, EaganMatrix Module). Built on
 [SynthLib](https://github.com/chrispurusha/SynthLib). Work in progress: nothing to play with yet.
 
@@ -20,7 +20,7 @@ Developer's Guide*, both from Haken Audio). Close the Haken Editor first: it hol
 | | |
 |---|---|
 | `tools/osmose_probe` | Command line: list MIDI ports, watch and decode what the instrument sends, ask for its configuration and preset names. Read-only. Works with an Osmose on firmware 10.52 |
-| Application | Osmoser.app: a SUBTRACTIVE tab (two oscillators, mixer, filter) that writes its own layout into the instrument's edit buffer, and a HAKEN tab held for the full editor |
+| Application | Osmoser.app: a SUBTRACTIVE tab (two oscillators, mixer, filter), an FM tab (four operators, eight algorithms) and a DRUM tab (a struck 16-mode resonator) that each write their own layout into the instrument's edit buffer, and a HAKEN tab - the full EaganMatrix editor in progress: the matrix and the formula editor work live; global controls, bank properties, graphs and presets are next |
 
 See `Docs/design.md` for the plan and `Docs/todo.md` for what is next.
 
@@ -44,6 +44,10 @@ line tools:
 
 After editing source files, run `./do-uncrustify` (`brew install uncrustify`).
 
+**Windows** is cross-built on the Mac with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) in
+`~/Developer/llvm-mingw`: `tools/do-windows` builds `build/windows-x86_64/Osmoser.exe` and
+`build/windows-aarch64/Osmoser.exe`, each one self-contained file. See [Docs/windows.md](Docs/windows.md).
+
 ## Releases
 
 ```
@@ -53,7 +57,8 @@ After editing source files, run `./do-uncrustify` (`brew install uncrustify`).
 
 A clean universal (arm64 + x86_64) Release build, ad-hoc signed, in a `.dmg` on the Desktop with a
 `Read Me First.txt` on clearing the quarantine flag (the app is not notarized). The script prints the `git tag`
-commands; it never tags or pushes.
+commands; it never tags or pushes. It then runs `./do-release-windows` at the same version, which writes
+`Osmoser-<version>-windows.zip` beside the `.dmg` (x64 and arm64; `OSMOSER_RELEASE_SKIP_WINDOWS=1` leaves it out).
 
 ## Trademarks
 

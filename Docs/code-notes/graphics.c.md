@@ -26,9 +26,14 @@ the screen.
 ## 5. `OSMOSER_AUTOSEND`
 
 Sends the template once the edit buffer has been read back (so the values written are the instrument's own), or,
-with `force`, as soon as a configuration reply has arrived, whatever it holds. A testing aid. Two more:
-`OSMOSER_BLOCKS=<mask>` sets the On buttons before that send, and `OSMOSER_BLOCKS_LATER=<mask>` switches them
-once our layout is in, through the same path a button takes (§13).
+with `force`, as soon as a configuration reply has arrived, whatever it holds. A testing aid. `OSMOSER_TEMPLATE=fm`
+sends the FM template instead of the subtractive one. Two more: `OSMOSER_BLOCKS=<mask>` sets the subtractive On
+buttons before that send, and `OSMOSER_BLOCKS_LATER=<n>` switches the layout once ours is in, through the same path
+a button takes (§13) - the subtractive block mask, or, when the buffer holds the FM layout, the algorithm (0-7).
+`OSMOSER_SET_LATER="id=value,..."` sets panel controls once our layout is in, as a drag would (the panel's ids,
+normalised values), and then asks for the configuration, so the log says whether the layout is still recognised.
+Both `_LATER` aids fire as soon as the panel is live again (§18), which can be during the formula check - where a
+player could act first.
 
 ## 6. Releases go to the menus
 
@@ -164,3 +169,57 @@ unavailable (panel.c notes §7): grey, and a press does nothing. A block switch 
 switch was still going in started a second send on top of the first; that is one of the two ways the Osmose was
 seen to go silent (2026-12-07, todo). Reads leave the panel live, and the progress box stays non-modal
 (transfer.c notes §3), so a long transfer can still be watched and closed.
+
+Since 2026-12-18 the panel comes back as soon as the layout is seen whole, while the formulas are still being read
+back and compared (about 2.4 s for the FM template's 30): values and formula edits made then are safe, since every
+single-id edit updates what the check compares against (hakenProtocol.c notes §4) and anything it resends is that
+record. A switch of blocks or algorithm pressed then waits: the panel shows it at once, and it goes to the
+instrument when the check has finished, never on top of it. Nor is the panel read back from a configuration that arrives during the
+check (the instrument sends its own): the first try took the algorithm back from it, so the waiting switch went
+out as no change at all, and a value edited in that window would have been undone the same way.
+
+## 19. `OSMOSER_PAGE`
+
+`OSMOSER_PAGE=1,0` opens on mode 1 (SUBTRACTIVE), page 0 (OSC); `0,1` is HAKEN's FORMULAS - with `OSMOSER_SCREENSHOT`, a way to see a page
+without clicking to it. Keys and typed characters go to the HAKEN pages (hakenEditor.c) unless a menu or dialog is
+open; Cmd-Q still quits.
+
+## 20. The layout warning only on a template's tab
+
+Whether the edit buffer holds a template's layout ("subtractive layout, editing" / "not an FM layout") is said in
+the header and in the read pop-up only while that template's tab is showing; the HAKEN tab edits any
+preset, so there it would only alarm (owner, 2026-12-18). Moving to SUBTRACTIVE shows it at once, since the header
+is drawn every frame.
+
+## 21. Formula counts in the timing log
+
+With `OSMOSER_TIMING`, each template send and block switch logs how many formulas and formula ids it wrote, what
+those formulas would have cost whole, and the messages scheduled in all - the measure for hakenProtocol.c notes §4.
+
+## 22. Template editors
+
+Each tab that writes its own layout (SUBTRACTIVE, FM, DRUM) is a `tTemplate` (`template.h`): its send, mend, layout change,
+recognition, read-back and panel callbacks. `kTemplates[]` gives each mode its template (HAKEN has none). The edit
+buffer is held by at most one: on every configuration reply each template's `matches()` is tried, and `gHeld` is
+the one that says yes, or NULL. While a template of ours is landing only that one (`gSending`) is asked, through
+`matchesIntended()`, since the layout description arrives with the values after the cells. A template's tab is
+editable only while the buffer holds its layout; a touch on its grey panel offers to replace the sound with it.
+
+The panel has one id space: the subtractive controls are 0-83, the FM controls from 128 and the drum's from 192
+(`PANEL_MAX_CONTROLS` 256), so a control's id says whose it is, and the panel's `changed`, `text` and envelope callbacks are passed on by
+range. A fresh template resets only its own tab (`panel_reset_mode()`), so sending FM keeps the SUBTRACTIVE tab's
+settings.
+
+## 23. Letting go of a send
+
+A send that cannot finish - no reply within 15 s, formulas that never come back, a layout still incomplete after
+three rounds, the instrument gone - lets go of everything: what is still queued is flushed (hakenMidi.c notes §12)
+and the pending, check and verify flags are cleared. Before 2026-12-18 only the pop-up closed: the template tabs
+stayed grey until a restart, and the next configuration - perhaps a preset the player had chosen meanwhile - was
+still taken as the send's check, and "what is missing" mended over it.
+
+MatOp 125 is NOT a sign that the player chose another preset: the instrument sends it by itself when it rebuilds
+its voices - All Sound Off on channels 1-4, then MatOp 125 and 119 - and did so twice during one FM template send
+(2026-12-18, monitored), though not during another. A send that gave way to it stopped itself at 3.2 s. So a
+MatOp 125 only asks for the configuration again (§11); during an upload that request is one more check the
+upload absorbs.

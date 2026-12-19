@@ -1,0 +1,43 @@
+Osmoser for Windows (experimental)
+==================================
+
+WHAT IS IN HERE
+
+  x64\            for an ordinary PC (Intel or AMD)
+  arm64\          for Windows on ARM (including Parallels on an Apple silicon Mac)
+  LICENSE         the GNU General Public License, version 3
+
+Each folder holds Osmoser.exe built for that kind of PC: one file, nothing to
+install. Unpack the zip (right-click > Extract All...), copy the folder that
+matches your PC anywhere and double-click Osmoser.exe in it. Windows 10 or 11.
+
+THE FIRST RUN - "WINDOWS PROTECTED YOUR PC"
+
+Osmoser is not signed with a paid certificate, so on the first run Windows
+SmartScreen shows "Windows protected your PC". Click "More info", then "Run
+anyway". It asks once. If Windows blocked the .zip itself, right-click the .zip
+> Properties > tick "Unblock" > OK, before extracting it.
+
+CONNECTING
+
+1. Connect the Osmose (or another EaganMatrix instrument) by USB. Windows' own
+   MIDI driver is enough.
+2. Quit the Haken Editor first. On Windows only one program at a time can open
+   a MIDI port, so while the Haken Editor runs Osmoser cannot reach the
+   instrument at all.
+3. Start Osmoser. It looks for the instrument's editor port by itself. If the
+   header says it is not connected, choose the port under Instrument > Port:
+   the Osmose's editor port is its second one, which Windows may list as
+   "MIDIIN2 (...)" / "MIDIOUT2 (...)" rather than by its own name.
+
+Osmoser edits the instrument's edit buffer only. It never stores a preset to a
+slot; store from the instrument when you want to keep a sound.
+
+PARALLELS: pass the Osmose to Windows with Devices > USB & Bluetooth, and
+choose it so it connects to Windows rather than the Mac.
+
+LICENCES
+
+Osmoser is free software under the GNU General Public License version 3:
+https://github.com/chrispurusha/Osmoser . It uses GLFW (zlib) and FreeType
+(FTL).

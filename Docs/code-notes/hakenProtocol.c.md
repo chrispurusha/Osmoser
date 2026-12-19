@@ -23,6 +23,23 @@ not needed yet.
 
 `haken_formula()` and `haken_formula_poke()` keep every formula's values as last written, so a read-back can be
 checked against them (graphics.c notes §12) and a lost one re-sent. With `haken_formula_skip_unchanged(true)` a
-formula whose values are unchanged is not sent at all - only while the instrument is known to hold what was
-written (a block switch on our verified layout), never for a fresh template, since another preset may have been
-loaded in between. Formula 0 is a role not in the layout and is never written.
+formula whose values are unchanged is not sent at all, and one that changed sends only the ids that changed -
+only while the instrument is known to hold what was written (a block switch on our verified layout), never for a
+fresh template, since another preset may have been loaded in between. A partial Form_Poke stream changes only the
+ids it carries (the HAKEN editor's single pokes rely on the same). Formula 0 is a role not in the layout and is
+never written. `haken_formula_counts()` gives how many formulas and ids have been written, for the timing log
+(graphics.c notes §21).
+
+A fresh template still sends every formula whole: clearing the matrix (MatOp 125) leaves the formulas as they
+were (findings 2026-12-18), so there is no known base to send differences from.
+
+## 5. `haken_matrix_decimal()` and `haken_matrix_mute()`
+
+A decimal constant is MatDecHi (tenths and hundredths, 0..99), MatDecLo (thousandths and ten-thousandths, left out
+when zero), then MatVal 49 - ".25" is MatDecHi 25, MatVal 49. A point is muted and unmuted with MatOp 122 / 123
+after its Row and Column (HakenMidi.h; 121 toggles, which Osmoser avoids so a repeated send cannot undo itself).
+
+## 6. `haken_formula_differences()`
+
+How many of a formula's ids differ from `kFormulaBase` - the formula the instrument reports for one never set. For
+the timing log, and the measure behind sending formulas as differences (design §9.4).

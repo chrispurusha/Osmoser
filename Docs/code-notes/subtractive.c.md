@@ -1,5 +1,8 @@
 # subtractive.c notes
 
+Since 2026-12-18 the pitch, envelope, key-depth and held-poke code these sections derive lives in
+`templateParts.c`, shared with the FM editor (`templateParts.c.md`); the derivations stay here.
+
 ## 1. The layout
 
 Rebuilt 2026-12-01 on what the factory analogue presets do (findings 2026-12-01).
@@ -221,6 +224,11 @@ by 2 s; the mend sends them only if the read-back shows them wrong, since re-sen
 just as the missing cells arrived.
 
 Addendum 2026-12-03: `BANK_PAUSE_MS` is 500 ms, down from 2000, after one upload with the value check (graphics.c notes §17) showing nothing lost. Put it back if a bank type change is ever lost.
+
+Addendum 2026-12-18: no pause after the matrix clear - the formulas follow it straight away. Three subtractive
+templates sent alternately with three FM ones (so the bank and oscillator types changed every time) all landed at
+the first check, every formula as written and the value check clean; 6.6 s each, with the 0.8 ms pace (hakenMidi.c
+notes §3). The pause after the bank types stays: they move the delay memory.
 
 ## 28. `subtractive_send_missing()`
 
@@ -505,3 +513,17 @@ beside their dials. Times are the dials' own: attack and decay by notes §8's la
 measured time constant (notes §11), so the drawing agrees with the values the dials show. The Curve choice and the
 filter's Amount are not drawn: the curve as linear attack and falling decay/release, the filter envelope at full
 height.
+
+## 63. Read-back of switched-off blocks, and choice defaults on a step (2026-12-18)
+
+Osc 2's wave, Osc 3's type and Filter 2's type and slope are sent only while their block is on (a block switch sends
+nothing for a block that is off), so while it is off the instrument holds whatever an earlier sound left there. The
+read-back takes them only when the layout read has the block, so switching a block off and on again brings back the
+panel's own setting, not the leftover.
+
+A choice's default must be one of its steps: `index / (count - 1)`. Voices defaulted to 2/5 = 0.4 over four steps,
+which sends 4 voices but reads back as 0.5, so every value check flagged it.
+
+Addendum 2026-12-18: Filter 2's Routing is a block bit too (series), which the layout clears while Filter 2 is off,
+so the read-back turned a SERIES choice into PARALLEL - unheard until Filter 2 came back on. The read-back now leaves
+Routing as the panel has it while Filter 2 is off (the value check had shown it: control 70 sent 1, holds 0).

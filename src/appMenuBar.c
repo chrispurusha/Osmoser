@@ -70,8 +70,7 @@ static void action_read(int index) {
 }
 
 static void action_send_template(int index) {
-    (void)index;
-    osmoser_send_fresh_template();
+    osmoser_send_fresh_template((uint32_t)gContextMenu.items[index].param);
 }
 
 static void open_file_menu(tCoord anchor) {
@@ -84,7 +83,7 @@ static void open_file_menu(tCoord anchor) {
 }
 
 static void open_instrument_menu(tCoord anchor) {
-    static tMenuItem items[5];
+    static tMenuItem items[7];
     uint32_t         count = haken_midi_port_names(gPortNames, MAX_PORTS);
     tHakenDevice     d     = haken_midi_device();
 
@@ -110,9 +109,15 @@ static void open_instrument_menu(tCoord anchor) {
         "Read Current Preset", (tRgb)RGB_GREY_3, action_read, 0, NULL, 0, 0.0, NULL
     };
     items[3]          = (tMenuItem){
-        "Send Subtractive Template", (tRgb)RGB_GREY_3, action_send_template, 0, NULL, 0, 0.0, NULL
+        "Send Subtractive Template", (tRgb)RGB_GREY_3, action_send_template, OSMOSER_TEMPLATE_SUBTRACTIVE, NULL, 0, 0.0, NULL
     };
     items[4]          = (tMenuItem){
+        "Send FM Template", (tRgb)RGB_GREY_3, action_send_template, OSMOSER_TEMPLATE_FM, NULL, 0, 0.0, NULL
+    };
+    items[5]          = (tMenuItem){
+        "Send Drum Template", (tRgb)RGB_GREY_3, action_send_template, OSMOSER_TEMPLATE_DRUM, NULL, 0, 0.0, NULL
+    };
+    items[6]          = (tMenuItem){
         0
     };
     open_context_menu(anchor, items, 0, 0.0);

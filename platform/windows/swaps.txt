@@ -1,0 +1,7 @@
+# The Windows build's sources: every .c and .cpp in src/ and ../SynthLib/src/, with the files below left out,
+# and every .c in platform/windows/ added. Read by tools/do-windows.
+#
+# left out                       its Windows version (platform/windows/)
+src/misc.mm                      miscWin.c
+SynthLib/src/synthlibMidi.c      synthlibMidiWin.c (a stub: Osmoser's own MIDI is src/hakenMidi.c)
+SynthLib/src/synthlibMidiPorts.c synthlibMidiPortsWin.c (a stub, as above)

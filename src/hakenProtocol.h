@@ -34,6 +34,8 @@ enum {
     kHakenCh16           = 15,
 
     kHakenCcFormSel      = 34,
+    kHakenCcMatDecLo     = 42,
+    kHakenCcMatDecHi     = 43,
     kHakenCcRow          = 40,
     kHakenCcCol          = 41,
     kHakenCcMatVal       = 44,
@@ -50,6 +52,12 @@ enum {
 
     kHakenStreamName     = 0,
     kHakenStreamText     = 1,
+    kHakenStreamGraph    = 2,       // GraphO1 3, GraphO2 4
+    kHakenStreamGraphT0  = 5,       // GraphT1 6
+    kHakenStreamKinetic  = 11,
+    kHakenStreamBiqSin   = 12,
+    kHakenStreamConv     = 14,
+    kHakenStreamThumb    = 15,
     kHakenStreamForm     = 19,      // s_Form_Poke
     kHakenStreamMat      = 20,      // s_Mat_Poke
     kHakenStreamEnd      = 127,
@@ -60,8 +68,12 @@ enum {
     kHakenMatClear       = 125,     // ccMatOp: clear the matrix
     kHakenMatStart       = 126,     // ccMatOp: matrix data follows
     kHakenMatNoHilite    = 119,     // ccMatOp: ends the matrix in a configuration reply
+    kHakenMatSetMute     = 122,     // ccMatOp, after ccRow and ccCol
+    kHakenMatClrMute     = 123,
     kHakenMatW           = 45,      // ccMatVal: the predefined W formula (gated)
+    kHakenMatDec         = 49,      // ccMatVal: a decimal constant, its digits in ccMatDecHi/Lo first
     kHakenMatOne         = 50,      // ccMatVal: the constant 1
+    kHakenMatMuted       = 64,      // ccMatVal bit: the point is disabled
 };
 
 // Rows and columns of the matrix (HakenMidi.h's ccRow and ccCol values)
@@ -143,11 +155,15 @@ void haken_stream_pair(tHakenMessage * m, uint8_t a, uint8_t b);
 void haken_pokes(tHakenMessage * m, uint8_t stream, const tHakenPoke * pokes, uint32_t count);
 void haken_text_stream(tHakenMessage * m, uint8_t stream, const char * text);
 void haken_matrix_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t value);
+void haken_matrix_decimal(tHakenMessage * m, uint8_t row, uint8_t column, uint16_t digits);   // .0001 .. .9999
+void haken_matrix_mute(tHakenMessage * m, uint8_t row, uint8_t column, bool muted);
 void haken_formula(tHakenMessage * m, uint8_t formula, const tHakenPoke * overrides, uint32_t count);
 void haken_formula_poke(tHakenMessage * m, uint8_t formula, uint8_t id, uint8_t value);
-bool haken_formula_as_written(uint8_t formula, const uint8_t reply[128]); // true too if never written here
+uint32_t haken_formula_differences(const uint8_t values[128]);                      // ids away from a fresh formula
+bool haken_formula_as_written(uint8_t formula, const uint8_t reply[128]);           // true too if never written here
 void haken_formula_resend(tHakenMessage * m, uint8_t formula);
-void haken_formula_skip_unchanged(bool skip);                             // notes §4: leave out formulas as last written
+void haken_formula_counts(uint32_t * formulas, uint32_t * pairs, uint32_t * whole); // written so far; ids in one
+void haken_formula_skip_unchanged(bool skip);                                       // notes §4: leave out formulas as last written
 void haken_macro(tHakenMessage * m, uint32_t macro, double value);
 
 // Macros are numbered as HakenMidi.h does: 1..6 are i..vi, 7..90 are m7..m90. idSWMacr counts from 0.

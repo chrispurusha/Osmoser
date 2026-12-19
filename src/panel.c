@@ -85,8 +85,9 @@ static uint32_t              gEnvCount;
 static int                   gEnvGrabbed = -1;            // the envelope whose point is held, and the point
 static int                   gEnvPoint   = -1;
 static tCoord                gEnvGrabAt;
-static tCoord                gPointer;                    // for the envelopes' hover
+static tCoord                gPointer;       // for the envelopes' hover
 
+static bool                  gPageGrabbed;   // notes §9: a drawn page has the mouse
 static const tPanelControl * gGrabbed;
 static double                gGrabValue;
 static tCoord                gGrabFrom;
@@ -133,9 +134,9 @@ void panel_init(const tPanelMode * modes, uint32_t count, const tPanelHost * hos
     }
 }
 
-// every control back to its initial value
-void panel_reset(void) {
-    for (uint32_t m = 0; m < gModeCount; m++) {
+// one mode's controls back to their initial values
+void panel_reset_mode(uint32_t m) {
+    if (m < gModeCount) {
         for (uint32_t p = 0; p < gModes[m].count; p++) {
             const tPanelPage * page = &gModes[m].pages[p];
 
@@ -149,6 +150,13 @@ void panel_reset(void) {
                 }
             }
         }
+    }
+}
+
+// every control back to its initial value
+void panel_reset(void) {
+    for (uint32_t m = 0; m < gModeCount; m++) {
+        panel_reset_mode(m);
     }
 }
 
@@ -172,13 +180,30 @@ uint32_t panel_mode(void) {
     return gMode;
 }
 
+uint32_t panel_page(void) {
+    return (gMode < MAX_MODES) ? gPageOf[gMode] : 0;
+}
+
+void panel_show(uint32_t mode, uint32_t page) {
+    if ((mode < gModeCount) && (page < gModes[mode].count)) {
+        gMode         = mode;
+        gPageOf[mode] = page;
+        synthlib_request_redraw();
+    }
+}
+
 bool panel_dragging(void) {
-    return (gGrabbed != NULL) || (gEnvGrabbed >= 0);
+    return (gGrabbed != NULL) || (gEnvGrabbed >= 0) || gPageGrabbed;
 }
 
 // notes §8: an envelope point under the pointer is drawn lit
 void panel_hover(tCoord at) {
-    int was = -1, now = -1;
+    int                was = -1, now = -1;
+    const tPanelPage * page = current_page();
+
+    if ((page != NULL) && (page->hover != NULL)) {
+        page->hover(at);
+    }
 
     for (uint32_t e = 0; (e < gEnvCount) && (gHost.envelope != NULL); e++) {
         if ((was < 0) && (synthlib_envelope_hit(gEnvRect[e], gEnvSection[e]->envelope, gHost.envelope, gPointer) >= 0)) {
@@ -489,6 +514,13 @@ bool panel_press(tCoord at) {
         }
     }
 
+    const tPanelPage * page = current_page();
+
+    if ((page != NULL) && (page->press != NULL) && page->press(at)) {   // notes §9
+        gPageGrabbed = true;
+        return true;
+    }
+
     for (uint32_t e = 0; (e < gEnvCount) && (gHost.envelope != NULL) && !gUnavailable[gMode]; e++) {   // notes §8
         int point = synthlib_envelope_hit(gEnvRect[e], gEnvSection[e]->envelope, gHost.envelope, at);
 
@@ -501,7 +533,7 @@ bool panel_press(tCoord at) {
         }
     }
 
-    const tPlaced * pc = hit(at);
+    const tPlaced *    pc   = hit(at);
 
     if (pc == NULL) {
         return false;
@@ -538,6 +570,15 @@ bool panel_press(tCoord at) {
 
 // notes §3
 void panel_drag(tCoord at) {
+    if (gPageGrabbed) {
+        const tPanelPage * page = current_page();
+
+        if ((page != NULL) && (page->drag != NULL)) {
+            page->drag(at);
+        }
+        return;
+    }
+
     if (gEnvGrabbed >= 0) {   // notes §8
         tEnvEdit edits[2];
         int      n = synthlib_envelope_drag(gEnvRect[gEnvGrabbed], gEnvSection[gEnvGrabbed]->envelope, gHost.envelope, gEnvPoint, gEnvGrabAt,
@@ -579,6 +620,17 @@ bool panel_release_opening(tCoord at) {
 }
 
 void panel_release(tCoord at) {
+    if (gPageGrabbed) {
+        const tPanelPage * page = current_page();
+
+        gPageGrabbed = false;
+
+        if ((page != NULL) && (page->release != NULL)) {
+            page->release(at);
+        }
+        synthlib_request_redraw();
+        return;
+    }
     const void * held = synthlib_button_release();
 
     gGrabbed    = NULL;

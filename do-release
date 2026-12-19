@@ -356,6 +356,15 @@ echo "architectures: $ARCHS"
 echo "contents: $APP_NAME"
 echo "signature: ad-hoc, NOT notarized - users must clear quarantine"
 
+# The Windows half of the same release, at the same version (do-release-windows; OSMOSER_RELEASE_SKIP_WINDOWS=1
+# leaves it out)
+if [[ -z ${OSMOSER_RELEASE_SKIP_WINDOWS:-} ]]; then
+    echo
+    "${0:a:h}/do-release-windows" "$VERSION" "$DIST"
+else
+    echo "windows: NOT built (OSMOSER_RELEASE_SKIP_WINDOWS was set)"
+fi
+
 if [[ -n $NEW_TAG ]]; then
     echo
     echo "$NEW_TAG does not exist yet. Once you are happy with the .dmg:"

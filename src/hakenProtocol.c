@@ -41,6 +41,8 @@ static const tHakenPoke kFormulaBase[] = {
 // notes §4: every formula as last written, so a read-back can be checked against it
 static uint8_t          gWritten[FORMULA_SLOTS][128];
 static bool             gWrittenKnown[FORMULA_SLOTS];
+static uint32_t         gFormulasSent;   // formulas and ids sent by haken_formula(), for the timing log
+static uint32_t         gFormulaPairs;
 static bool             gSkipUnchanged;  // notes §4: while the instrument is known to hold what was written
 
 void haken_formula_skip_unchanged(bool skip) {
@@ -95,15 +97,36 @@ void haken_matrix_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t v
     haken_cc(m, kHakenCh16, kHakenCcMatVal, value);
 }
 
+// notes §5: the decimal's first two digits in MatDecHi, the last two in MatDecLo (left out when 00)
+void haken_matrix_decimal(tHakenMessage * m, uint8_t row, uint8_t column, uint16_t digits) {
+    digits = (digits > 9999) ? 9999 : digits;
+    haken_cc(m, kHakenCh16, kHakenCcRow, row);
+    haken_cc(m, kHakenCh16, kHakenCcCol, column);
+    haken_cc(m, kHakenCh16, kHakenCcMatDecHi, (uint8_t)(digits / 100));
+
+    if ((digits % 100) != 0) {
+        haken_cc(m, kHakenCh16, kHakenCcMatDecLo, (uint8_t)(digits % 100));
+    }
+    haken_cc(m, kHakenCh16, kHakenCcMatVal, kHakenMatDec);
+}
+
+void haken_matrix_mute(tHakenMessage * m, uint8_t row, uint8_t column, bool muted) {
+    haken_cc(m, kHakenCh16, kHakenCcRow, row);
+    haken_cc(m, kHakenCh16, kHakenCcCol, column);
+    haken_cc(m, kHakenCh16, kHakenCcMatOp, muted ? kHakenMatSetMute : kHakenMatClrMute);
+}
+
 // notes §1
 void haken_formula(tHakenMessage * m, uint8_t formula, const tHakenPoke * overrides, uint32_t count) {
     uint8_t values[FORMULA_BASE_COUNT];
     bool    same;
+    bool    partial;
 
     if ((formula == 0) || (formula >= FORMULA_SLOTS)) {   // a role not in the layout
         return;
     }
-    same = gSkipUnchanged && gWrittenKnown[formula];
+    partial = gSkipUnchanged && gWrittenKnown[formula];   // notes §4: only the ids that change
+    same    = partial;
 
     for (uint32_t i = 0; i < FORMULA_BASE_COUNT; i++) {
         values[i] = kFormulaBase[i].value;
@@ -122,13 +145,34 @@ void haken_formula(tHakenMessage * m, uint8_t formula, const tHakenPoke * overri
     }
     haken_cc(m, kHakenCh16, kHakenCcFormSel, formula);
     haken_cc(m, kHakenCh16, kHakenCcStream, kHakenStreamForm);
+    gFormulasSent++;
 
     for (uint32_t i = 0; i < FORMULA_BASE_COUNT; i++) {
-        haken_stream_pair(m, kFormulaBase[i].id, values[i]);
+        if (!partial || (values[i] != gWritten[formula][kFormulaBase[i].id])) {
+            haken_stream_pair(m, kFormulaBase[i].id, values[i]);
+            gFormulaPairs++;
+        }
         gWritten[formula][kFormulaBase[i].id] = values[i];
     }
 
     gWrittenKnown[formula] = true;
+}
+
+void haken_formula_counts(uint32_t * formulas, uint32_t * pairs, uint32_t * whole) {
+    *formulas = gFormulasSent;
+    *pairs    = gFormulaPairs;
+    *whole    = (uint32_t)FORMULA_BASE_COUNT;
+}
+
+// notes §6: how many of a formula's ids differ from the base the instrument sends for a fresh one
+uint32_t haken_formula_differences(const uint8_t values[128]) {
+    uint32_t n = 0;
+
+    for (uint32_t i = 0; i < FORMULA_BASE_COUNT; i++) {
+        n += (values[kFormulaBase[i].id] != kFormulaBase[i].value) ? 1 : 0;
+    }
+
+    return n;
 }
 
 bool haken_formula_as_written(uint8_t formula, const uint8_t reply[128]) {

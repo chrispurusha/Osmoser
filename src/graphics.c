@@ -56,6 +56,9 @@
 #include "hakenMidi.h"
 #include "alertDialog.h"
 #include "transfer.h"
+#include "hakenEditor.h"
+#include "fm.h"
+#include "drum.h"
 
 #define MARGIN_X    (16.0)
 #define TITLE_Y     (30.0)
@@ -66,36 +69,53 @@
 #define TEXT_H      (12.0)
 
 
-static void draw_haken_placeholder(tRectangle area);
+// notes §3: the pages are filled in at start; HAKEN first and shown at start (owner, 2026-12-18)
+#define MODE_HAKEN          (0)
+#define MODE_SUBTRACTIVE    (1)
+#define MODE_FM             (2)
+#define MODE_DRUM           (3)
 
-static const tPanelPage kHakenPages[] = {
-    {"MATRIX",   NULL, 0, draw_haken_placeholder},
-    {"FORMULAS", NULL, 0, draw_haken_placeholder},
-    {"GLOBAL",   NULL, 0, draw_haken_placeholder},
+static tPanelMode             kModes[]     = {
+    {"HAKEN",       NULL, 0},
+    {"SUBTRACTIVE", NULL, 0},
+    {"FM",          NULL, 0},
+    {"DRUM",        NULL, 0},
 };
 
-static tPanelMode       kModes[]      = { // notes §3: the subtractive pages are filled in at start
-    {"SUBTRACTIVE", NULL,                                                   0},
-    {"HAKEN",       kHakenPages, sizeof(kHakenPages) / sizeof(kHakenPages[0])},
-};
+// notes §22: the template editors, by mode (HAKEN has none)
+static const tTemplate *const kTemplates[] = {NULL, &kSubtractiveTemplate, &kFmTemplate, &kDrumTemplate};
+#define TEMPLATE_COUNT    (sizeof(kTemplates) / sizeof(kTemplates[0]))
 
-static void draw_haken_placeholder(tRectangle area) {
-    set_rgb_colour((tRgb)RGB_GREY_7);
-    render_text(mainArea, (tRectangle){area.coord, {0.0, TEXT_H}}, "The full EaganMatrix editor - the matrix, formulas and banks - will live here.");
-    render_text(mainArea, (tRectangle){{area.coord.x, area.coord.y + 20.0}, {0.0, TEXT_H}}, "Not built yet: use the SUBTRACTIVE page, or the Haken Editor with Osmoser closed.");
+static const tTemplate * template_of_mode(uint32_t mode) {
+    return (mode < TEMPLATE_COUNT) ? kTemplates[mode] : NULL;
 }
 
-// notes §1: what the edit buffer holds, as far as the SUBTRACTIVE page is concerned
-typedef enum {
-    eBufferUnknown = 0,   // no configuration reply yet
-    eBufferOurs,          // our layout: the panel shows it and edits it
-    eBufferOther          // something else: the page is grey, a touch offers the template
-} tBufferState;
+static uint32_t mode_of_template(const tTemplate * t) {
+    for (uint32_t k = 0; k < TEMPLATE_COUNT; k++) {
+        if (kTemplates[k] == t) {
+            return k;
+        }
+    }
 
-static tBufferState     gBuffer;
-static uint32_t         gSeenSerial;
-static uint32_t         gSeenFormulaSerial;
-static bool             gFormulasAsked;
+    return MODE_SUBTRACTIVE;
+}
+
+static const tTemplate * template_of_control(uint32_t id) {
+    for (uint32_t k = 0; k < TEMPLATE_COUNT; k++) {
+        if ((kTemplates[k] != NULL) && (id >= kTemplates[k]->firstControl) && (id < (kTemplates[k]->firstControl + kTemplates[k]->controlCount))) {
+            return kTemplates[k];
+        }
+    }
+
+    return NULL;
+}
+
+// notes §1, §22: which template's layout the edit buffer holds - NULL for none, or before the first reply
+static const tTemplate * gHeld;
+static const tTemplate * gSending = &kSubtractiveTemplate;   // the template of the last send, and its checks
+static uint32_t          gSeenSerial;
+static uint32_t          gSeenFormulaSerial;
+static bool              gFormulasAsked;
 
 // notes §11: the keepalive, and a re-read when the instrument announces another preset
 static void keep_in_touch(void) {
@@ -108,18 +128,25 @@ static void keep_in_touch(void) {
     }
 
     if (haken_midi_preset_changed()) {
-        osmoser_read_preset();
+        osmoser_read_preset();   // notes §23
     }
 }
 
+// notes §20: the layout matters only to a template's own tab
 static const char * state_text(void) {
-    switch (gBuffer) {
-        case eBufferOurs:  return "  -  subtractive layout, editing";
+    static char       text[64];
+    const tTemplate * shown = template_of_mode(panel_mode());
 
-        case eBufferOther: return "  -  not a subtractive layout";
-
-        default:           return "";
+    if ((shown == NULL) || (gSeenSerial == 0)) {
+        return "";
     }
+
+    if (gHeld == shown) {
+        snprintf(text, sizeof(text), "  -  %s layout, editing", shown->name);
+    } else {
+        snprintf(text, sizeof(text), "  -  not %s %s layout", shown->article, shown->name);
+    }
+    return text;
 }
 
 // notes §10: a template send is checked by the next configuration reply, and sent once more if it did not land
@@ -217,6 +244,27 @@ static void watch_finish(bool ok, const char * text) {
     gWatch.kind = eWatchNone;
 }
 
+// notes §23: a send that cannot finish lets go of everything - nothing queued, no check, no mend still to come
+static bool send_in_flight(void) {
+    return (gWatch.kind == eWatchUpload) || gTemplatePending || (gFormulaChecks > 0) || gFormulasVerifying;
+}
+
+static void abandon_send(const char * text) {
+    bool sending = send_in_flight();
+
+    gTemplatePending   = false;
+    gTemplateChecks    = 0;
+    gFormulaChecks     = 0;
+    gFormulasVerifying = false;
+    gFormulasAsked     = false;
+
+    if (sending) {
+        haken_midi_flush();
+    }
+    watch_finish(false, text);
+    synthlib_request_redraw();
+}
+
 // the upload's next round: what was missing has just been sent, from sendFrom on
 static void watch_round(uint64_t sendFrom, uint64_t sendTo) {
     if (gWatch.kind == eWatchUpload) {
@@ -262,22 +310,27 @@ static void watch_reply_size(void) {
 
 // a configuration reply has come in whole: a download is done, or goes on to the formulas
 static void watch_reply(void) {
-    tHakenDevice d = haken_midi_device();
-    char         text[128];
+    tHakenDevice      d        = haken_midi_device();
+    char              text[128];
 
     if (gWatch.kind != eWatchDownload) {
         return;
     }
 
-    if ((gBuffer == eBufferOurs) && gFormulasAsked) {
+    if ((gHeld != NULL) && gFormulasAsked) {
         uint8_t  formulas[HAKEN_FORMULAS];
-        uint32_t count = subtractive_formula_list(formulas);
+        uint32_t count = gHeld->formulaList(formulas);
 
         watch_formulas(formulas, count, haken_midi_scheduled(), haken_midi_scheduled());
         return;
     }
-    snprintf(text, sizeof(text), "Read \"%s\"%s", (d.presetName[0] != '\0') ? d.presetName : "?",
-             (gBuffer == eBufferOurs) ? "" : ": not a subtractive layout");
+    const tTemplate * shown    = template_of_mode(panel_mode());
+    char              tail[64] = "";
+
+    if ((shown != NULL) && (gHeld != shown)) {
+        snprintf(tail, sizeof(tail), ": not %s %s layout", shown->article, shown->name);
+    }
+    snprintf(text, sizeof(text), "Read \"%s\"%s", (d.presetName[0] != '\0') ? d.presetName : "?", tail);
     watch_finish(true, text);
 }
 
@@ -319,7 +372,7 @@ static void follow_transfer(void) {
     }
 
     if (!haken_midi_device().connected) {
-        watch_finish(false, "The instrument went away");
+        abandon_send("The instrument went away");
         return;
     }
 
@@ -355,7 +408,7 @@ static void follow_transfer(void) {
             transfer_stage(text, (gReplySize > 0) ? ((got >= gReplySize) ? 0.97 : (0.97 * got / gReplySize)) : -1.0);
 
             if (gWatch.requestGone && ((now - gWatch.requestGoneAt) > REPLY_TIMEOUT_S)) {
-                watch_finish(false, (got == 0) ? "No reply from the Osmose" : "The Osmose's reply never finished");
+                abandon_send((got == 0) ? "No reply from the Osmose" : "The Osmose's reply never finished");
             }
         }
         return;
@@ -408,21 +461,38 @@ static void follow_transfer(void) {
         }
     } else if ((now - gWatch.formulaAt) > FORMULA_TIMEOUT_S) {
         snprintf(text, sizeof(text), "%u of %u formulas never came back", (unsigned)(gWatch.formulaCount - back), (unsigned)gWatch.formulaCount);
-        watch_finish(false, text);
+        abandon_send(text);
     }
 }
 
-// notes §15: a new sound - every control at its default, not what the panel last read from another sound
-void osmoser_send_fresh_template(void) {
-    panel_reset();
-    osmoser_send_template();
+// notes §21: with OSMOSER_TIMING, how many formulas and formula ids a send wrote
+static void log_formula_counts(bool before) {
+    static uint32_t formulas0, pairs0;
+    static uint64_t scheduled0;
+    uint32_t        formulas, pairs, whole;
+
+    haken_formula_counts(&formulas, &pairs, &whole);
+
+    if (before) {
+        formulas0  = formulas;
+        pairs0     = pairs;
+        scheduled0 = haken_midi_scheduled();
+    } else if (getenv("OSMOSER_TIMING") != NULL) {
+        fprintf(stderr, "Osmoser: %u formulas, %u ids sent (whole: %u); %llu messages\n", formulas - formulas0, pairs - pairs0,
+                (formulas - formulas0) * whole, (unsigned long long)(haken_midi_scheduled() - scheduled0));
+    }
 }
 
-void osmoser_send_template(void) {
+static void send_template(const tTemplate * t) {
     uint64_t from = haken_midi_scheduled();
+    char     title[96];
 
-    subtractive_send_template();
-    watch_begin(eWatchUpload, "Sending the subtractive template to the Osmose", from);
+    gSending         = t;
+    log_formula_counts(true);
+    t->sendTemplate();
+    log_formula_counts(false);
+    snprintf(title, sizeof(title), "Sending the %s template to the Osmose", t->name);
+    watch_begin(eWatchUpload, title, from);
     haken_midi_pause(CHECK_PAUSE_MS);
     haken_midi_request_config();
     watch_request();
@@ -430,23 +500,47 @@ void osmoser_send_template(void) {
     gTemplatePending = true;
 }
 
+// notes §15: a new sound - every control at its default, not what the panel last read from another sound
+static void send_fresh_template(const tTemplate * t) {
+    panel_reset_mode(mode_of_template(t));
+    send_template(t);
+}
+
+void osmoser_send_fresh_template(uint32_t which) {
+    send_fresh_template((which == OSMOSER_TEMPLATE_FM) ? &kFmTemplate : ((which == OSMOSER_TEMPLATE_DRUM) ? &kDrumTemplate : &kSubtractiveTemplate));
+}
+
+static const tTemplate * gReplaceWith;
+
 static void on_replace_confirmed(bool confirmed) {
-    if (confirmed) {
-        osmoser_send_fresh_template();
+    if (confirmed && (gReplaceWith != NULL)) {
+        send_fresh_template(gReplaceWith);
     }
 }
 
 // notes §18: an upload or block switch still going to the instrument, or its checks
 static bool sending_to_instrument(void) {
-    return (gWatch.kind == eWatchUpload) || gTemplatePending || (gFormulaChecks > 0) || gFormulasVerifying;
+    return send_in_flight();
+}
+
+// notes §18: until the layout is seen whole; the formula check after it runs with the panel live
+static bool layout_in_flight(void) {
+    return gTemplatePending || ((gWatch.kind == eWatchUpload) && (gWatch.stage != eWatchFormulas));
 }
 
 // notes §18: the panel greys while a send is in flight, so no switch or value lands on top of it
 static void update_panel_available(void) {
     static int was = -1;
-    int        now = ((gBuffer == eBufferOurs) && !sending_to_instrument()) ? 1 : 0;
+    int        now = 0;
 
-    panel_set_available(0, now != 0);
+    for (uint32_t k = 0; k < TEMPLATE_COUNT; k++) {
+        if (kTemplates[k] != NULL) {
+            bool available = (gHeld == kTemplates[k]) && !layout_in_flight();
+
+            panel_set_available(k, available);
+            now |= available ? (1 << k) : 0;
+        }
+    }
 
     if (now != was) {
         was = now;
@@ -455,16 +549,56 @@ static void update_panel_available(void) {
 }
 
 static void on_unavailable_press(void) {
-    if ((gBuffer == eBufferOther) && !sending_to_instrument()) {   // notes §18: not over a send in flight
-        show_confirm("Replace the sound?", "The Osmose is playing a sound that is not a subtractive layout. Replace its edit buffer "
-                     "with the subtractive template? Nothing is stored.", "Replace", on_replace_confirmed);
+    const tTemplate * shown = template_of_mode(panel_mode());
+    char              text[256];
+
+    if ((shown != NULL) && (gSeenSerial > 0) && (gHeld != shown) && !sending_to_instrument()) {   // notes §18: not over a send in flight
+        gReplaceWith = shown;
+        snprintf(text, sizeof(text), "The Osmose is playing a sound that is not %s %s layout. Replace its edit buffer "
+                 "with the %s template? Nothing is stored.", shown->article, shown->name, shown->name);
+        show_confirm("Replace the sound?", text, "Replace", on_replace_confirmed);
     }
 }
+
+// notes §22: a control belongs to one template; the panel's calls go to it
+static void on_control_changed(uint32_t id, double normalized) {
+    const tTemplate * t = template_of_control(id);
+
+    if (t != NULL) {
+        t->changed(id, normalized);
+    }
+}
+
+static bool on_control_text(uint32_t id, double normalized, char * out, size_t size) {
+    const tTemplate * t = template_of_control(id);
+
+    return (t != NULL) && t->text(id, normalized, out, size);
+}
+
+static double env_value(uint32_t id, void * user) {
+    const tTemplate * t = template_of_control(id);
+
+    return ((t != NULL) && (t->envelope->value != NULL)) ? t->envelope->value(id, user) : panel_value(id);
+}
+
+static double env_seconds(uint32_t id, double normalized, void * user) {
+    const tTemplate * t = template_of_control(id);
+
+    return ((t != NULL) && (t->envelope->seconds != NULL)) ? t->envelope->seconds(id, normalized, user) : normalized;
+}
+
+static int32_t env_steps(uint32_t id, void * user) {
+    const tTemplate * t = template_of_control(id);
+
+    return ((t != NULL) && (t->envelope->steps != NULL)) ? t->envelope->steps(id, user) : 100;
+}
+
+static const tEnvValues kEnvValues = {env_value, env_seconds, NULL, env_steps, NULL};
 
 // notes §12: once every formula of the layout has been read back, re-send any that differ from what was written
 static void check_formulas(const tHakenPreset * p) {
     uint8_t              formulas[HAKEN_FORMULAS];
-    uint32_t             count = subtractive_layout_formulas(formulas);
+    uint32_t             count = gHeld->layoutFormulas(formulas);
     uint32_t             wrong = 0;
 
     for (uint32_t i = 0; i < count; i++) {
@@ -516,16 +650,17 @@ static void check_formulas(const tHakenPreset * p) {
 // notes §17: OSMOSER_TIMING=1 - a test aid: after an upload, does the instrument hold every value the panel sent?
 
 static void verify_values(const tHakenPreset * p) {
-    static double before[kSubControlCount];
+    static double before[PANEL_MAX_CONTROLS];
     uint32_t      differ = 0;
+    uint32_t      first = gHeld->firstControl, last = first + gHeld->controlCount;
 
-    for (uint32_t id = 0; id < kSubControlCount; id++) {
+    for (uint32_t id = first; id < last; id++) {
         before[id] = panel_value(id);
     }
 
-    subtractive_read_back(p);
+    gHeld->readBack(p);
 
-    for (uint32_t id = 0; id < kSubControlCount; id++) {
+    for (uint32_t id = first; id < last; id++) {
         if (fabs(panel_value(id) - before[id]) > 0.01) {
             fprintf(stderr, "Osmoser: value check: control %u sent %.3f, holds %.3f\n", (unsigned)id, before[id], panel_value(id));
             differ++;
@@ -533,7 +668,7 @@ static void verify_values(const tHakenPreset * p) {
         panel_set_value(id, before[id]);
     }
 
-    fprintf(stderr, "Osmoser: value check: %u of %u controls differ\n", (unsigned)differ, (unsigned)kSubControlCount);
+    fprintf(stderr, "Osmoser: value check: %u of %u controls differ\n", (unsigned)differ, (unsigned)gHeld->controlCount);
 }
 
 static void follow_edit_buffer(void) {
@@ -546,33 +681,45 @@ static void follow_edit_buffer(void) {
         gSeenSerial = p->serial;
         watch_reply_size();
         gLastPreset = *p;                 // notes §13: what a block switch is worked out against
-        gBuffer     = (gTemplatePending ? subtractive_matches_intended(p) : subtractive_matches(p)) ? eBufferOurs : eBufferOther;
+        gHeld       = NULL;
 
-        if (gBuffer == eBufferOther) {
-            fprintf(stderr, "Osmoser: not the subtractive layout: %s\n", subtractive_mismatch());
+        if (gTemplatePending) {           // notes §22: while ours is landing, only the one being sent
+            gHeld = gSending->matchesIntended(p) ? gSending : NULL;
+        } else {
+            for (uint32_t k = 0; (k < TEMPLATE_COUNT) && (gHeld == NULL); k++) {
+                gHeld = ((kTemplates[k] != NULL) && kTemplates[k]->matches(p)) ? kTemplates[k] : NULL;
+            }
         }
 
-        if (gVerifyWanted && (gBuffer == eBufferOurs) && !gTemplatePending) {
+        if (gHeld == NULL) {
+            for (uint32_t k = 0; k < TEMPLATE_COUNT; k++) {
+                if ((kTemplates[k] != NULL) && (!gTemplatePending || (kTemplates[k] == gSending))) {
+                    fprintf(stderr, "Osmoser: not the %s layout: %s\n", kTemplates[k]->name, kTemplates[k]->mismatch());
+                }
+            }
+        }
+
+        if (gVerifyWanted && (gHeld != NULL) && !gTemplatePending) {
             gVerifyWanted = false;
             verify_values(p);
         }
-        bool unasked = gTemplatePending && (gBuffer == eBufferOther) && (haken_midi_sent() < gWatch.requestAt);
+        bool unasked = gTemplatePending && (gHeld == NULL) && (haken_midi_sent() < gWatch.requestAt);
 
         if (unasked) {   // notes §10b: the instrument's own report, mid-send - wait for the check
             fprintf(stderr, "Osmoser: a configuration came before the check was asked; waiting for the check\n");
         } else if (gTemplateChecks > 0) {
             gTemplateChecks--;
 
-            if ((gBuffer == eBufferOther) && (gTemplateChecks > 0) && matrix_empty(p)) {   // notes §10a: not settled yet
+            if ((gHeld == NULL) && (gTemplateChecks > 0) && matrix_empty(p)) {   // notes §10a: not settled yet
                 fprintf(stderr, "Osmoser: an empty matrix came back - asking again rather than mending\n");
                 haken_midi_pause(EMPTY_REASK_MS);
                 haken_midi_request_config();
                 watch_request();
-            } else if ((gBuffer == eBufferOther) && (gTemplateChecks > 0)) {   // incomplete: once more
+            } else if ((gHeld == NULL) && (gTemplateChecks > 0)) {   // incomplete: once more
                 fprintf(stderr, "Osmoser: the template did not all land; sending what is missing\n");
                 uint64_t from = haken_midi_scheduled();
 
-                subtractive_send_missing(p);
+                gSending->sendMissing(p);
                 watch_round(from, haken_midi_scheduled());
                 haken_midi_pause(CHECK_PAUSE_MS); // notes §10: ask once the routing cells have settled
                 haken_midi_request_config();      // up to three rounds: each can meet a deaf spell of its own
@@ -583,7 +730,7 @@ static void follow_edit_buffer(void) {
         }
         bool landed = false;
 
-        if (gTemplatePending && (gBuffer == eBufferOurs)) {   // notes §12: the cells are in; now the formulas
+        if (gTemplatePending && (gHeld != NULL)) {   // notes §12: the cells are in; now the formulas
             gTemplatePending   = false;
             gFormulaChecks     = 2;
             landed             = true;
@@ -591,28 +738,27 @@ static void follow_edit_buffer(void) {
             uint64_t from = haken_midi_scheduled();
             double   due  = now_s() + haken_midi_queue_seconds();
 
-            subtractive_send_values();                         // notes §10: the panel's values, not the instrument's back
+            gHeld->sendValues();                               // notes §10: the panel's values, not the instrument's back
             uint8_t  all[HAKEN_FORMULAS];
 
-            watch_formulas(all, subtractive_layout_formulas(all), from, haken_midi_scheduled());
+            watch_formulas(all, gHeld->layoutFormulas(all), from, haken_midi_scheduled());
             gWatch.valuesDueAt = due;
             fprintf(stderr, "Osmoser: the template is in; sending its values and checking its formulas\n");
         } else if (gTemplatePending && (gTemplateChecks == 0) && !unasked) {
-            gTemplatePending = false;
             char text[96];
 
             snprintf(text, sizeof(text), "The layout did not all land after %u rounds: send it again", (unsigned)gWatch.round);
-            watch_finish(false, text);   // notes §16
+            abandon_send(text);   // notes §16, §23
         }
         update_panel_available();
 
-        if ((gBuffer == eBufferOurs) && !panel_dragging()) {
+        if ((gHeld != NULL) && !panel_dragging()) {
             uint8_t  formulas[HAKEN_FORMULAS];
             uint32_t count = 0;
 
-            if (!landed && !gTemplatePending) {   // notes §10: after our own template the panel already holds the truth
-                subtractive_read_back(p);
-                count          = subtractive_formula_list(formulas);
+            if (!landed && !send_in_flight()) {   // notes §10, §18: while ours goes in the panel holds the truth
+                gHeld->readBack(p);
+                count          = gHeld->formulaList(formulas);
 
                 for (uint32_t i = 0; i < count; i++) {
                     haken_midi_request_formula(formulas[i]);
@@ -622,7 +768,7 @@ static void follow_edit_buffer(void) {
             }
 
             if (gFormulaChecks > 0) {   // notes §12: and every formula of the layout, to compare with what was written
-                count              = subtractive_layout_formulas(formulas);
+                count              = gHeld->layoutFormulas(formulas);
 
                 for (uint32_t i = 0; i < count; i++) {
                     haken_midi_request_formula(formulas[i]);
@@ -639,13 +785,13 @@ static void follow_edit_buffer(void) {
     if (p->formulaSerial != gSeenFormulaSerial) {
         gSeenFormulaSerial = p->formulaSerial;
 
-        if (gFormulasAsked && (gBuffer == eBufferOurs) && !panel_dragging()) {
-            subtractive_read_back_formulas(p);
-            gFormulasAsked = !subtractive_formulas_complete(p);
+        if (gFormulasAsked && (gHeld != NULL) && !panel_dragging()) {
+            gHeld->readBackFormulas(p);
+            gFormulasAsked = !gHeld->formulasComplete(p);
             synthlib_request_redraw();
         }
 
-        if (gFormulasVerifying && (gBuffer == eBufferOurs)) {
+        if (gFormulasVerifying && (gHeld != NULL)) {
             check_formulas(p);
         }
     }
@@ -706,7 +852,11 @@ static void autosend_if_asked(void) {
         if (getenv("OSMOSER_BLOCKS") != NULL) {   // notes §5: a test aid, the block mask
             subtractive_set_blocks((uint32_t)strtoul(getenv("OSMOSER_BLOCKS"), NULL, 0));
         }
-        osmoser_send_template();
+        const char * which = getenv("OSMOSER_TEMPLATE");   // notes §5
+        bool         fm    = (which != NULL) && (strcmp(which, "fm") == 0);
+        bool         drum  = (which != NULL) && (strcmp(which, "drum") == 0);
+
+        send_template(fm ? &kFmTemplate : (drum ? &kDrumTemplate : &kSubtractiveTemplate));
     }
 }
 
@@ -789,6 +939,22 @@ static void on_key(int key, int scancode, int action, int mods) {
 
     if ((action == GLFW_PRESS) && (key == GLFW_KEY_Q) && (mods & GLFW_MOD_SUPER)) {
         synthlib_request_quit();
+        return;
+    }
+
+    if (!(mods & GLFW_MOD_SUPER) && haken_editor_key(key, mods, action)) {
+        synthlib_request_redraw();
+    }
+}
+
+static void on_char(unsigned int codepoint) {
+    if (synthlib_popups_dispatch_char(codepoint) || synthlib_popups_modal_active() || gContextMenu.active) {
+        synthlib_request_redraw();
+        return;
+    }
+
+    if (haken_editor_char(codepoint)) {
+        synthlib_request_redraw();
     }
 }
 
@@ -851,6 +1017,7 @@ void init_graphics(void) {
             .mouseButton   = on_mouse_button,
             .cursorPos     = on_cursor,
             .key           = on_key,
+            .character     = on_char,
             .scroll        = on_scroll,
             .windowFocus   = on_focus,
             .windowRefresh = on_refresh,
@@ -859,12 +1026,26 @@ void init_graphics(void) {
 
     glfwSetWindowSize((GLFWwindow *)synthlib_window(), TARGET_FRAME_BUFF_WIDTH / 2, TARGET_FRAME_BUFF_HEIGHT / 2);
     init_font();
-    kModes[0].pages = kSubtractivePages;
-    kModes[0].count = kSubtractivePageCount;
+    kModes[MODE_HAKEN].pages       = kHakenEditorPages;
+    kModes[MODE_HAKEN].count       = kHakenEditorPageCount;
+    kModes[MODE_SUBTRACTIVE].pages = kSubtractivePages;
+    kModes[MODE_SUBTRACTIVE].count = kSubtractivePageCount;
+    kModes[MODE_FM].pages          = kFmPages;
+    kModes[MODE_FM].count          = kFmPageCount;
+    kModes[MODE_DRUM].pages        = kDrumPages;
+    kModes[MODE_DRUM].count        = kDrumPageCount;
+    haken_editor_init();
     panel_init(kModes, sizeof(kModes) / sizeof(kModes[0]), &(const tPanelHost){
-        .changed = subtractive_changed, .text = subtractive_text, .unavailable = on_unavailable_press, .envelope = &kSubtractiveEnvValues,
+        .changed = on_control_changed, .text = on_control_text, .unavailable = on_unavailable_press, .envelope = &kEnvValues,
     });
     transfer_init();
+
+    if (getenv("OSMOSER_PAGE") != NULL) {   // notes §19: a test aid, "mode,page"
+        unsigned mode = 0, page = 0;
+
+        sscanf(getenv("OSMOSER_PAGE"), "%u,%u", &mode, &page);
+        panel_show(mode, page);
+    }
 }
 
 void do_graphics_loop(void) {
@@ -879,22 +1060,70 @@ void do_graphics_loop(void) {
         update_panel_available();
         follow_edit_buffer();
         follow_transfer();
-        subtractive_tick();
 
-        static bool laterDone = false;   // notes §5: a test aid - switch blocks once our layout is in
-
-        if (!laterDone && (getenv("OSMOSER_BLOCKS_LATER") != NULL) && (gBuffer == eBufferOurs) && !gTemplatePending && (gFormulaChecks == 0)) {
-            laterDone = true;
-            fprintf(stderr, "Osmoser: switching blocks (test)\n");
-            subtractive_set_blocks((uint32_t)strtoul(getenv("OSMOSER_BLOCKS_LATER"), NULL, 0));
-            subtractive_request_layout_change();
+        for (uint32_t k = 0; k < TEMPLATE_COUNT; k++) {
+            if (kTemplates[k] != NULL) {
+                kTemplates[k]->tick();
+            }
         }
 
-        if (subtractive_take_layout_change()) {   // a block switched on or off - notes §13
-            if (gBuffer == eBufferOurs) {
+        haken_editor_tick();
+
+        static bool laterDone = false;   // notes §5: a test aid - switch blocks or the algorithm once our layout is in
+
+        if (!laterDone && (getenv("OSMOSER_BLOCKS_LATER") != NULL) && (gHeld != NULL) && !layout_in_flight()) {
+            uint32_t later = (uint32_t)strtoul(getenv("OSMOSER_BLOCKS_LATER"), NULL, 0);
+
+            laterDone = true;
+            fprintf(stderr, "Osmoser: switching the layout (test)\n");
+
+            if (gHeld == &kFmTemplate) {
+                fm_set_algorithm(later);
+            } else if (gHeld == &kSubtractiveTemplate) {
+                subtractive_set_blocks(later);
+                subtractive_request_layout_change();
+            }
+        }
+        static bool setDone   = false; // notes §5: a test aid - move controls once our layout is in
+
+        if (!setDone && (getenv("OSMOSER_SET_LATER") != NULL) && (gHeld != NULL) && !layout_in_flight()) {
+            char   list[256];
+            char * rest = list;
+            char * item;
+
+            setDone = true;
+            snprintf(list, sizeof(list), "%s", getenv("OSMOSER_SET_LATER"));
+
+            while ((item = strsep(&rest, ",")) != NULL) {
+                unsigned id    = 0;
+                double   value = 0.0;
+
+                if ((sscanf(item, "%u=%lf", &id, &value) == 2) && (id < PANEL_MAX_CONTROLS)) {
+                    fprintf(stderr, "Osmoser: setting control %u to %.3f (test)\n", id, value);
+                    panel_set_value(id, value);
+                    on_control_changed(id, value);
+                }
+            }
+
+            if (!send_in_flight()) {
+                haken_midi_request_config();
+            }
+        }
+
+        for (uint32_t k = 0; k < TEMPLATE_COUNT; k++) {
+            const tTemplate * t = kTemplates[k];
+
+            if ((t == NULL) || send_in_flight() || !t->takeLayoutChange()) {   // a block or algorithm switched - notes §13, §18
+                continue;
+            }
+
+            if (gHeld == t) {
                 uint64_t from = haken_midi_scheduled();
 
-                subtractive_change_layout(&gLastPreset);
+                gSending         = t;
+                log_formula_counts(true);
+                t->changeLayout(&gLastPreset);
+                log_formula_counts(false);
                 watch_begin(eWatchUpload, "Changing the layout on the Osmose", from);
                 haken_midi_pause(CHECK_PAUSE_MS);
                 haken_midi_request_config();
@@ -902,9 +1131,10 @@ void do_graphics_loop(void) {
                 gTemplateChecks  = 4;
                 gTemplatePending = true;
             } else {
-                osmoser_send_template();
+                send_template(t);
             }
         }
+
         keep_in_touch();
 
         if (synthlib_consume_redraw()) {

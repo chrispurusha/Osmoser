@@ -31,7 +31,7 @@
 extern "C" {
 #endif
 
-#define PANEL_MAX_CONTROLS    (128)
+#define PANEL_MAX_CONTROLS    (256)   // each template editor has its own range (graphics.c notes §22)
 
 typedef enum {
     ePanelDial = 0,
@@ -60,6 +60,10 @@ typedef struct {
     const tPanelSection * sections;
     uint32_t              count;
     void (*drawPage)(tRectangle area);   // a page with no controls draws itself
+    bool (*press)(tCoord at);            // notes §9: and takes its own mouse; true if the press is its
+    void (*drag)(tCoord at);
+    void (*release)(tCoord at);
+    void (*hover)(tCoord at);
 } tPanelPage;
 
 // A mode is a top-row tab (SUBTRACTIVE, HAKEN); its pages are the tabs under it (OSC, FILTER, GLOBAL)
@@ -87,7 +91,10 @@ void panel_hover(tCoord coord);             // notes §8
 double panel_value(uint32_t id);
 void panel_set_value(uint32_t id, double normalized);
 void panel_reset(void);                                  // every control to its initial value
+void panel_reset_mode(uint32_t mode);                    // the controls of one mode
 uint32_t panel_mode(void);
+uint32_t panel_page(void);                               // within the current mode
+void panel_show(uint32_t mode, uint32_t page);
 void panel_set_available(uint32_t mode, bool available); // notes §7: grey, and a press asks the host instead
 
 #ifdef __cplusplus

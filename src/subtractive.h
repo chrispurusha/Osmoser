@@ -26,6 +26,7 @@
 
 #include "panel.h"
 #include "hakenMidi.h"
+#include "template.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -121,6 +122,7 @@ enum {
     kSubControlCount
 };
 
+extern const tTemplate  kSubtractiveTemplate;   // what graphics.c drives it through
 extern const tPanelPage kSubtractivePages[];
 extern const uint32_t   kSubtractivePageCount;
 

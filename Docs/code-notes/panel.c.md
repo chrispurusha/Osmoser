@@ -46,3 +46,17 @@ the section's controls, as on the Alikes' panels, in the section's colour (grey 
 point under the pointer is lit (`panel_hover()`); pressing one and dragging moves its time and level through the
 same dials, each edit going to the host as a dial turn would. The host says how the drawings read the dials
 (`tPanelHost.envelope`).
+
+## 9. Pages that draw themselves
+
+A page with no sections draws itself (`drawPage`) and may take its own mouse: `press` is offered every press below
+the tabs first, and once it says yes, the drags and the release go to that page until the button comes up. `hover`
+sees every move. The HAKEN pages (hakenEditor.c) are built this way. `panel_show()` moves to a page from outside -
+the matrix opens the formula page on a double-click.
+
+## 10. Ids and resetting
+
+A control's id indexes the value table directly, up to `PANEL_MAX_CONTROLS` (256): each template editor numbers its
+controls in a range of its own (`graphics.c.md` §22). `panel_reset_mode()` puts one mode's controls back to their
+initial values; `panel_reset()` does every mode.
+

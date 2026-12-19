@@ -3,6 +3,11 @@
 Finished code that is built but not yet checked against the instrument. Confirmed: delete the line. Failed: move it
 to `todo.md`.
 
+- Edit while the formula check runs (the panel is live again a few seconds into a send): drag dials and switch an FM algorithm or a subtractive block by hand; the switch waits for the check, the values land (graphics notes §18)
+- Choose a preset on the Osmose in the middle of a template send: the send stops, and nothing more goes out (graphics notes §23)
+- The 0.8 ms message pace over a long session of uploads: if a template ever loses its tail again, run with OSMOSER_SEND_GAP_MS=1.1 (hakenMidi notes §3)
+- Filter 2 Routing SERIES, Filter 2 off, upload, Filter 2 on: still series
+- Windows (Docs/windows.md): run the exe in Parallels with the Osmose passed through; does it find the haken port by itself; a subtractive and an FM template land whole (formula check, value check), panel edits reach the instrument
 - `osmose_probe monitor` while playing and turning the Osmose's knobs: which messages arrive on the haken port
 - Play across the keyboard: both oscillators at concert pitch everywhere; Octave and Semi as marked
 - WaveBank template (2026-12-01) by ear: each Wave, PW on SQUARE, Voices 1-5 with Detune, Osc 1/2 and Noise levels, every filter Type and Slope, the two ladders, Cutoff 20 Hz-10 kHz and Resonance
@@ -51,3 +56,16 @@ to `todo.md`.
 - Note-start clicks with real keys after a fresh template (amp interpolation 4): fast attacks clean, attack still snappy
 - Transfer pop-up (2026-12-02, tested only against a fake port): Send Subtractive Template shows the stages (sending, settling, reading back, values, formulas) and ends "Done"; a block switch shows "Changing the layout"; Read Current Preset and a preset chosen on the Osmose show "Reading" and "Read <name>"; is the 15 s reply timeout long enough after a big rewrite; does the reply bar reach near the end (its estimate is the last reply's size)
 - The transfer pop-up's failure box closes on a click (the click could not be sent in testing)
+- HAKEN MATRIX by hand (2026-12-18; self-test passed for a decimal, a mute and a clear): typing A, A', W, 7, .25, Delete, Space, + / -, arrows; the cell list; heading menus for an Osc/Filter type and option, a bank type, an SG type and the Audio/Sub row types - each by ear and read back
+- HAKEN FORMULAS by hand (self-test passed for W height): drag each shelf end on X, Y, Z; lists (curve, input, multiply, macro, ancillary); Interpolation / Persistence drags; PRIMARY/SECONDARY; Copy formula from; the values read back the same after choosing the formula again
+- HAKEN pages after choosing another preset on the Osmose: the matrix follows, the formulas are read again
+- FM tab by ear (measured 12-18: pitch, index law, feedback range, Bright, mod envelope, carrier levels - findings): the default 2>1 sound at Index 50%; each algorithm; does full Feedback's light hash suit; is Bright's range useful; dragging Bright off 0 and back while a note plays - clicks as the cell comes and goes?
+- FM: Index on knob i, Op 2 level on v and Mod on vi (and the mod slider) from the Osmose's own knobs; does the Osmose show the knob names
+- FM: switch the algorithm while a note is held - clicks? (the routing cells go in one at a time, 800 ms apart)
+- FM template sent from the menu (Instrument > Send FM Template) over a factory preset, and from a touch on the grey FM page
+- DRUM tab by ear (measured 12-18: decay law, spread, inharm, tone, ring, sweep, strike length - findings): the default sound at middle C and across the keys; is 20 ms - 8 s the right Decay range; Ring and Tone together; the noise layer as snare wires
+- DRUM on real keys: one strike per touch and none at release (dual SGs); fast repeats on one key with Voices 4; does a long ring cut off when voices run out
+- DRUM knobs on the Osmose: Decay i, Tone ii, Sweep iii, Spread iv, Noise v, Strike vi and the mod slider; does the Osmose show the names
+- DRUM template from the menu (Instrument > Send Drum Template) and from a touch on the grey DRUM page; switching DRUM / FM / SUBTRACTIVE back and forth
+- Subtractive and FM envelopes: do their W-triggered single-cycle SGs fire again at note-off as the drum's did (hidden under the gate)?
+

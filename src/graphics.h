@@ -19,6 +19,8 @@
 #ifndef __GRAPHICS_H__
 #define __GRAPHICS_H__
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -27,8 +29,12 @@ void init_graphics(void);
 void do_graphics_loop(void);
 void clean_up_graphics(void);
 void wake_graphics(void);
-void osmoser_send_template(void);       // sends, re-reads, and sends once more if it did not all land
-void osmoser_send_fresh_template(void); // the same, every control at its default first
+#define OSMOSER_TEMPLATE_SUBTRACTIVE    (0)
+#define OSMOSER_TEMPLATE_FM             (1)
+#define OSMOSER_TEMPLATE_DRUM           (2)
+
+// sends a template with every control at its default, re-reads, and sends once more if it did not all land
+void osmoser_send_fresh_template(uint32_t which);
 void osmoser_read_preset(void);         // asks for the configuration, with the transfer pop-up
 void osmoser_watch_read(void);          // the pop-up for a configuration request just sent
 
