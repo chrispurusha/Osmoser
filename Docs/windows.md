@@ -5,7 +5,13 @@ run against an instrument on Windows.
 
 ## Building
 
-Cross-built on the Mac with llvm-mingw (`~/Developer/llvm-mingw`, or `$LLVM_MINGW`), as G2Alike and
+On Windows itself, with llvm-mingw in `%USERPROFILE%\Developer\llvm-mingw*` (or `LLVM_MINGW`):
+
+```
+powershell -ExecutionPolicy Bypass -File tools\do-windows.ps1 [-Arch arm64|x64] [-Debug] [-Clean]
+```
+
+Or cross-built on the Mac with llvm-mingw (`~/Developer/llvm-mingw`, or `$LLVM_MINGW`), as G2Alike and
 SynthPatchLibEdit are:
 
 ```
@@ -36,10 +42,14 @@ what it did (checked by preprocessing `hakenMidi.c` and `graphics.c` for the Mac
 | `winCompat.h` | Force-included: POSIX and OpenGL gaps MinGW leaves, and `strsep` |
 | `app.rc`, `appIcon.ico` | The exe's and the window's icon, made from the Mac app icon |
 
+## The Osmose's port
+
+Windows does not name the editor ("haken") port: the five ports show as "Osmose 49" and "MIDIIN2..5 (Osmose 49)" /
+"MIDIOUT2..5 (Osmose 49)", and the fifth is the one that answers (2026-12-19). Osmoser connects to it by itself;
+Instrument > Port lists it as "MIDIOUT5 (Osmose 49)". See `hakenMidi.c` notes §17.
+
 ## Not yet known
 
-- Whether the Osmose's editor ("haken") port shows under that name on Windows, or only as the second port
-  ("MIDIIN2 (...)"). Instrument > Port picks it by hand either way.
 - Whether winmm, with the sender waking every millisecond, keeps the 0.8 ms pace well enough for a whole template
   to land (the value check and formula check will say).
 - Sleep and replug: the port is not reopened by itself.

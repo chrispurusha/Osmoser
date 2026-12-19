@@ -454,12 +454,12 @@ static void port_name(bool input, UINT index, char * out, size_t size) {
     }
 }
 
-// notes §17: Windows names a device's second port "MIDIIN2 (name)" one way and "MIDIOUT2 (name)" the other
+// notes §17: "MIDIIN5 (name)" / "MIDIOUT5 (name)" become "5 (name)" - the port number stays
 static void without_direction(const char * name, char * out, size_t size) {
-    const char * open = strchr(name, '(');
-
-    if (((strncmp(name, "MIDIIN", 6) == 0) || (strncmp(name, "MIDIOUT", 7) == 0)) && (open != NULL)) {
-        snprintf(out, size, "%s", open);
+    if ((strncmp(name, "MIDIIN", 6) == 0) && (strchr(name, '(') != NULL)) {
+        snprintf(out, size, "%s", name + 6);
+    } else if ((strncmp(name, "MIDIOUT", 7) == 0) && (strchr(name, '(') != NULL)) {
+        snprintf(out, size, "%s", name + 7);
     } else {
         snprintf(out, size, "%s", name);
     }
@@ -584,7 +584,8 @@ void haken_midi_disconnect(void) {
 
 // notes §2, §17
 bool haken_midi_connect(const char * portName) {
-    static const char *const kDefaults[]           = {"haken", "EaganMatrix", "Continuum"};
+    // notes §17: winmm does not name the Osmose's haken port; it is the fifth, "MIDIIN5 (Osmose 49)"
+    static const char *const kDefaults[]           = {"haken", "EaganMatrix", "Continuum", "5 (Osmose"};
     char                     found[HAKEN_PORT_MAX] = {0};
     int                      source                = -1;
     int                      dest                  = -1;

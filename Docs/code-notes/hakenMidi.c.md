@@ -117,9 +117,12 @@ exactly what it did. What each piece stands in for:
 
 - **Ports by name.** `midiInGetDevCaps` / `midiOutGetDevCaps` names, matched without case. Windows' own USB MIDI
   driver names a device's second and later ports "MIDIIN2 (name)" one way and "MIDIOUT2 (name)" the other, so
-  the direction is taken off before an input is matched to an output, and a whole name is tried before a part of
-  one - otherwise "Osmose" (port 1) would also match "(Osmose)", port 2's. Whether the Osmose's haken port shows
-  as "haken" there or only as port 2 is not known yet; Instrument > Port chooses it by hand either way.
+  the direction word is taken off before an input is matched to an output - "MIDIIN5 (Osmose 49)" becomes
+  "5 (Osmose 49)", keeping the number, without which ports 2 to 5 would all match port 2. A whole name is tried
+  before a part of one - otherwise "Osmose 49" (port 1) would also match port 2's. The Osmose's haken port is
+  not named there (2026-12-19, Windows 11, firmware 10.52): its five ports show as "Osmose 49" and
+  "MIDIIN2..5 (Osmose 49)", and only the fifth answers a configuration request, so "5 (Osmose" is the last of
+  the names tried at start.
 - **Input.** A `CALLBACK_FUNCTION` gets each short message whole (`MIM_DATA`) and hands it to `parse_bytes()`
   (§15), then counts and wakes the panel as `read_proc()` does. SysEx is not asked for: Osmoser uses none.
 - **Timed output.** winmm has no time stamps, so each message is queued with the time CoreMIDI would have been given
