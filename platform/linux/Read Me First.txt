@@ -1,0 +1,54 @@
+Osmoser for Linux (experimental)
+================================
+
+WHAT IS IN HERE
+
+  x86_64/         the editor for an ordinary PC (Intel or AMD)
+  aarch64/        the editor for 64-bit ARM Linux (including a virtual machine
+                  on an Apple silicon Mac)
+  LICENSE         the GNU General Public License, version 3
+
+One file, nothing to install. "uname -m" says which folder your machine wants:
+
+  tar -xzf Osmoser-*-linux.tar.gz
+  cd Osmoser-*-linux
+  ./x86_64/Osmoser        (or ./aarch64/Osmoser)
+
+CONNECTING
+
+Connect the Osmose (or another EaganMatrix instrument) by USB: it needs no
+driver, and "aconnect -l" lists it. Start Osmoser; it looks for the instrument's
+editor port by itself. If the header says it is not connected, choose the port
+under Instrument > Port: the Osmose's editor port is its second one.
+
+Osmoser edits the instrument's edit buffer only. It never stores a preset to a
+slot; store from the instrument when you want to keep a sound.
+
+A VIRTUAL MACHINE: pass the instrument through to the guest (Parallels:
+Devices > USB & Bluetooth), so it connects to Linux rather than the host.
+
+WHAT IT NEEDS
+
+A desktop with X11 or XWayland (any current Ubuntu, Debian or Fedora desktop),
+OpenGL, ALSA, and glibc 2.31 or later: Ubuntu 20.04, Debian 11, Fedora 32 and
+anything newer. Most desktops have all of it already. If something is missing,
+on Ubuntu or Debian:
+
+  sudo apt install libgl1 libx11-6 libasound2 fonts-liberation
+
+(libasound2t64 in place of libasound2 on Ubuntu 24.04 and later.) The text is
+drawn in Arial if it is installed, otherwise in Liberation Sans or DejaVu Sans.
+
+HOW FAR IT HAS BEEN TRIED
+
+The ARM build has been run in a virtual machine. The Intel and AMD build is made
+from the same source but has not been run yet. It has
+not been tried with a real instrument on Linux. Check for Updates does not work on
+Linux yet.
+
+LICENCES
+
+Osmoser is free software under the GNU General Public License version 3:
+https://github.com/chrispurusha/Osmoser . It uses GLFW (zlib) and FreeType
+(FTL). Portions of this software are copyright (C) The FreeType Project
+(www.freetype.org). All rights reserved.

@@ -1,6 +1,6 @@
 # Osmoser
 
-A native macOS (and, experimentally, Windows) editor and librarian for the Expressive E Osmose and other instruments with Haken Audio's
+A native macOS (and, experimentally, Windows and Linux) editor and librarian for the Expressive E Osmose and other instruments with Haken Audio's
 EaganMatrix sound engine (Continuum, ContinuuMini, EaganMatrix Module). Built on
 [SynthLib](https://github.com/chrispurusha/SynthLib). Work in progress: nothing to play with yet.
 
@@ -48,6 +48,10 @@ After editing source files, run `./do-uncrustify` (`brew install uncrustify`).
 `~/Developer/llvm-mingw`: `tools/do-windows` builds `build/windows-x86_64/Osmoser.exe` and
 `build/windows-aarch64/Osmoser.exe`, each one self-contained file. See [Docs/windows.md](Docs/windows.md).
 
+**Linux** (x86_64 and aarch64) is cross-built on the Mac with zig: `../SynthLib/tools/do-linux-app .` builds
+`build-linux-<arch>/Osmoser`. See [SynthLib's build notes](https://github.com/chrispurusha/SynthLib/blob/main/Docs/build.md),
+"Linux". Not tried with a real instrument there yet.
+
 ## Releases
 
 ```
@@ -58,7 +62,9 @@ After editing source files, run `./do-uncrustify` (`brew install uncrustify`).
 A clean universal (arm64 + x86_64) Release build, ad-hoc signed, in a `.dmg` on the Desktop with a
 `Read Me First.txt` on clearing the quarantine flag (the app is not notarized). The script prints the `git tag`
 commands; it never tags or pushes. It then runs `./do-release-windows` at the same version, which writes
-`Osmoser-<version>-windows.zip` beside the `.dmg` (x64 and arm64; `OSMOSER_RELEASE_SKIP_WINDOWS=1` leaves it out).
+`Osmoser-<version>-windows.zip` beside the `.dmg` (x64 and arm64; `OSMOSER_RELEASE_SKIP_WINDOWS=1` leaves it out),
+and `./do-release-linux`, which writes `Osmoser-<version>-linux.tar.gz` (x86_64 and aarch64, experimental;
+`OSMOSER_RELEASE_SKIP_LINUX=1` leaves it out).
 
 ## Trademarks
 

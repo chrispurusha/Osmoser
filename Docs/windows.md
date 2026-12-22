@@ -39,6 +39,7 @@ what it did (checked by preprocessing `hakenMidi.c` and `graphics.c` for the Mac
 | `src/misc.mm` | `miscWin.c`: no native menu bar to make |
 | SynthLib's `synthlibMidi.c`, `synthlibMidiPorts.c` | Stubs (G2Alike's): Osmoser's MIDI is its own, in `hakenMidi.c`; SynthLib's MIDI port dialog is linked but never opened |
 | `hakenMidi.c` | winmm in place of CoreMIDI: ports by name, an input callback, and a sender thread for the timed output (`hakenMidi.c` notes §17) |
+| `graphics.c` | Arial, then Segoe UI, from `C:\Windows\Fonts`; until 2026-12-22 only the Mac's fonts were named and no text was drawn |
 | `winCompat.h` | Force-included: POSIX and OpenGL gaps MinGW leaves, and `strsep` |
 | `app.rc`, `appIcon.ico` | The exe's and the window's icon, made from the Mac app icon |
 

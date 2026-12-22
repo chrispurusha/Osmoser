@@ -366,6 +366,14 @@ else
     echo "windows: NOT built (OSMOSER_RELEASE_SKIP_WINDOWS was set)"
 fi
 
+# The Linux half of the same release, at the same version (do-release-linux; OSMOSER_RELEASE_SKIP_LINUX=1 leaves it out)
+if [[ -z ${OSMOSER_RELEASE_SKIP_LINUX:-} ]]; then
+    echo
+    "${0:a:h}/do-release-linux" "$VERSION" "$DIST"
+else
+    echo "linux: NOT built (OSMOSER_RELEASE_SKIP_LINUX was set)"
+fi
+
 if [[ -n $NEW_TAG ]]; then
     echo
     echo "$NEW_TAG does not exist yet. Once you are happy with the .dmg:"

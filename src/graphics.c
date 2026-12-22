@@ -48,6 +48,9 @@
 #include "synthlibUpdate.h"
 #include "geometry.h"
 #include "utilsGraphics.h"
+#if defined (__linux__)
+#include "synthlibFontLinux.h"
+#endif
 #include "contextMenu.h"
 #include "buttonPress.h"
 #include "inputState.h"
@@ -983,7 +986,13 @@ void wake_graphics(void) {
 }
 
 static int init_font(void) {
+#if defined (_WIN32)
+    static const char * paths[] = {"C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/segoeui.ttf", NULL};
+#elif defined (__linux__)
+    const char * paths[] = {synthlib_linux_font_path(), NULL};
+#else
     static const char * paths[] = {"/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Helvetica.ttc", NULL};
+#endif
 
     for (int i = 0; paths[i] != NULL; i++) {
         if (preload_glyph_textures(paths[i], 72.0)) {
