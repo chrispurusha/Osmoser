@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+// Notes: Docs/code-notes/transfer.c.md - "// notes §k" refers there.
 
 #ifndef __TRANSFER_H__
 #define __TRANSFER_H__

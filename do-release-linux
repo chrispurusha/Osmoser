@@ -9,14 +9,15 @@
 # Writes ONE .tar.gz, Osmoser-<version>-linux.tar.gz: the editor in a folder per architecture,
 # "Read Me First.txt" and LICENSE.
 # ./do-release runs this after the Windows .zip. Never creates or pushes the tag. Needs zig and the Linux sysroot
-# (../SynthLib/Docs/build.md, "Linux"); the version, checks and packing are ../SynthLib/tools/releaseLinux.zsh.
+# (../SynthLib/Docs/build.md, "Linux"); the version, checks and packing are ../SynthLib/tools/release.zsh.
 
 set -e
 cd ${0:a:h}
-source ../SynthLib/tools/releaseLinux.zsh
+source ../SynthLib/tools/release.zsh
 
 release_begin Osmoser "$@"
-release_app . Osmoser
-cp LICENSE "$STAGE/$ARCHIVE/"
+release_linux_app . Osmoser
+cp LICENSE "$RELEASE_DIR/"
 release_read_me "platform/linux/Read Me First.txt"
 release_pack
+release_tag_hint

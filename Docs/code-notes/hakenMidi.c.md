@@ -57,6 +57,11 @@ Osmoser does the same.
 Moves the next send's timestamp on, so whatever is sent next waits that long after the last message scheduled.
 For the instrument's deaf spells after a rewiring (subtractive.c notes §27).
 
+## 10. How busy the instrument is
+
+The heartbeat reports each DSP's load in one controller: `32 x DSP + usage`, the usage in units of 4%. Kept per DSP, 1 to 3
+(0 is not reported). A "Reduce Polyphony" task message is kept as the time it came, so the panel can show it for a while.
+
 ## 11. Counting what has gone out
 
 Every send is scheduled by time stamp (§3), so `haken_midi_send()` returns long before its messages leave. Each

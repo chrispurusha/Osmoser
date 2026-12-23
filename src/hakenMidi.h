@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+// Notes: Docs/code-notes/hakenMidi.c.md - "// notes §k" refers there.
 
 #ifndef __HAKEN_MIDI_H__
 #define __HAKEN_MIDI_H__
