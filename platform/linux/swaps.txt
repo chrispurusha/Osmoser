@@ -3,8 +3,3 @@
 #
 # left out                       its Linux version (platform/linux/)
 src/misc.mm                      miscLinux.c
-SynthLib/src/synthlibMidi.c      synthlibMidiLinux.c (a stub: Osmoser's own MIDI is src/hakenMidi.c, on ALSA)
-SynthLib/src/synthlibMidiPorts.c synthlibMidiPortsLinux.c (a stub, as above)
-SynthLib/src/synthlibMidiAlsa.c      (none: the stubs above stand in for SynthLib's ALSA layer too)
-SynthLib/src/synthlibMidiPortsAlsa.c (none, as above)
-SynthLib/src/synthlibMidiTimedAlsa.c (none, as above)

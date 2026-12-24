@@ -3,5 +3,3 @@
 #
 # left out                       its Windows version (platform/windows/)
 src/misc.mm                      miscWin.c
-SynthLib/src/synthlibMidi.c      synthlibMidiWin.c (a stub: Osmoser's own MIDI is src/hakenMidi.c)
-SynthLib/src/synthlibMidiPorts.c synthlibMidiPortsWin.c (a stub, as above)
