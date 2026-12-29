@@ -2,7 +2,8 @@
 
 A native macOS (and, experimentally, Windows and Linux) editor and librarian for the Expressive E Osmose and other instruments with Haken Audio's
 EaganMatrix sound engine (Continuum, ContinuuMini, EaganMatrix Module). Built on
-[SynthLib](https://github.com/chrispurusha/SynthLib). Work in progress: nothing to play with yet.
+[SynthLib](https://github.com/chrispurusha/SynthLib). Work in progress: the SUBTRACTIVE, FM and DRUM tabs are there to play
+with, and the HAKEN tab edits the full matrix. Tried only with an Osmose 49 so far.
 
 **The easiest way to install it is with [ChrisPurushaInstaller](https://github.com/chrispurusha/ChrisPurushaInstaller)**, for macOS and Windows. That also keeps it up to date, and can remove it.
 Every download, the Linux version included, is on the [releases page](https://github.com/chrispurusha/Osmoser/releases).
