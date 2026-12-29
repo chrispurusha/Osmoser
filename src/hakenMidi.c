@@ -645,6 +645,13 @@ bool haken_midi_connect(const char * portName) {
     return true;
 }
 
+// notes §19
+bool haken_midi_port_present(void) {
+    tHakenDevice d = haken_midi_device();
+
+    return d.connected && (find(true, d.port) >= 0) && (find(false, d.port) >= 0);
+}
+
 uint32_t haken_midi_port_names(char names[][HAKEN_PORT_MAX], uint32_t max) {
     uint32_t n = 0;
 
@@ -1035,6 +1042,13 @@ static bool names_visit(const char * name, snd_seq_addr_t addr, void * context) 
     return l->n >= l->max;
 }
 
+// notes §19
+bool haken_midi_port_present(void) {
+    tHakenDevice d = haken_midi_device();
+
+    return d.connected && find(true, d.port, NULL) && find(false, d.port, NULL);
+}
+
 uint32_t haken_midi_port_names(char names[][HAKEN_PORT_MAX], uint32_t max) {
     tNames l = {
         names, max, 0
@@ -1097,6 +1111,18 @@ static MIDIEndpointRef find(bool source, const char * wanted) {
     return 0;
 }
 
+static bool listed(bool source, MIDIEndpointRef wanted) {
+    ItemCount count = source ? MIDIGetNumberOfSources() : MIDIGetNumberOfDestinations();
+
+    for (ItemCount i = 0; i < count; i++) {
+        if ((source ? MIDIGetSource(i) : MIDIGetDestination(i)) == wanted) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void haken_midi_init(void ( *wake )(void)) {
     gWake = wake;
     MIDIClientCreate(CFSTR("Osmoser"), NULL, NULL, &gClient);
@@ -1154,6 +1180,13 @@ bool haken_midi_connect(const char * portName) {
 
     haken_midi_request_config();
     return true;
+}
+
+// notes §19
+bool haken_midi_port_present(void) {
+    tHakenDevice d = haken_midi_device();
+
+    return d.connected && listed(true, gSource) && listed(false, gDest);
 }
 
 uint32_t haken_midi_port_names(char names[][HAKEN_PORT_MAX], uint32_t max) {

@@ -83,8 +83,9 @@ typedef struct {
 } tHakenPreset;
 
 void haken_midi_init(void ( *wake )(void));
-bool haken_midi_connect(const char * portName);            // NULL: the first port named haken, EaganMatrix or Continuum
+bool haken_midi_connect(const char * portName);           // NULL: the first port named haken, EaganMatrix or Continuum
 void haken_midi_disconnect(void);
+bool haken_midi_port_present(void);                       // notes §19: whether the connected port is still there
 uint32_t haken_midi_port_names(char names[][HAKEN_PORT_MAX], uint32_t max);
 bool haken_midi_send(const tHakenMessage * m);
 void haken_midi_pause(double ms);     // delay whatever is sent next

@@ -35,8 +35,9 @@ void wake_graphics(void);
 
 // sends a template with every control at its default, re-reads, and sends once more if it did not all land
 void osmoser_send_fresh_template(uint32_t which);
-void osmoser_read_preset(void);         // asks for the configuration, with the transfer pop-up
-void osmoser_watch_read(void);          // the pop-up for a configuration request just sent
+void osmoser_read_preset(void);              // asks for the configuration, with the transfer pop-up
+void osmoser_watch_read(void);               // the pop-up for a configuration request just sent
+void osmoser_connect(const char * portName); // NULL: the instrument\'s own port, found by name
 
 #ifdef __cplusplus
 }

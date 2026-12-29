@@ -38,9 +38,7 @@ int main(int argc, char ** argv) {
     setup_main_menu();
     haken_midi_init(wake_graphics);
 
-    if (haken_midi_connect(getenv("OSMOSER_PORT"))) {   // OSMOSER_PORT: a test aid, a port by (part of) its name
-        osmoser_watch_read();
-    }
+    osmoser_connect(getenv("OSMOSER_PORT"));   // OSMOSER_PORT: a test aid, a port by (part of) its name
     do_graphics_loop();
 
     clean_up_graphics();

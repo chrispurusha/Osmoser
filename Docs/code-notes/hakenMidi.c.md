@@ -159,3 +159,8 @@ compile exactly what they did (checked by preprocessing for each, 2026-12-19). I
   in nanoseconds, under the Mac's name `mach_absolute_time()`, so the counts and times (§11) are the Mac's code.
 - **Sharing.** Unlike winmm, ALSA lets the Haken Editor (under Wine, say) and Osmoser be connected to the
   instrument together, as on the Mac.
+
+## 19. `haken_midi_port_present()`
+
+Whether the connected port is still listed: by its endpoint on the Mac, by its name on Windows and Linux. Asked once
+a second (graphics.c notes §24).

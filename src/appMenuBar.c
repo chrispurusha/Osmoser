@@ -49,18 +49,15 @@ static void action_quit(int index) {
 static void action_choose_port(int index) {
     uint32_t port = gContextMenu.items[index].param;
 
-    if ((port < MAX_PORTS) && haken_midi_connect(gPortNames[port])) {
-        osmoser_watch_read();
+    if (port < MAX_PORTS) {
+        osmoser_connect(gPortNames[port]);
     }
     synthlib_request_redraw();
 }
 
 static void action_find_instrument(int index) {
     (void)index;
-
-    if (haken_midi_connect(NULL)) {
-        osmoser_watch_read();
-    }
+    osmoser_connect(NULL);
     synthlib_request_redraw();
 }
 

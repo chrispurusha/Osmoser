@@ -117,23 +117,9 @@ static const tTemplate * template_of_control(uint32_t id) {
 static const tTemplate * gHeld;
 static const tTemplate * gSending = &kSubtractiveTemplate;   // the template of the last send, and its checks
 static uint32_t          gSeenSerial;
+static bool              gUnanswered;                        // notes §24: connected, and no configuration yet
 static uint32_t          gSeenFormulaSerial;
 static bool              gFormulasAsked;
-
-// notes §11: the keepalive, and a re-read when the instrument announces another preset
-static void keep_in_touch(void) {
-    static double last;
-    double        now = glfwGetTime();
-
-    if (haken_midi_device().connected && ((now - last) >= 1.0)) {
-        haken_midi_keepalive();
-        last = now;
-    }
-
-    if (haken_midi_preset_changed()) {
-        osmoser_read_preset();   // notes §23
-    }
-}
 
 // notes §20: the layout matters only to a template's own tab
 static const char * state_text(void) {
@@ -176,6 +162,7 @@ static bool         gTemplatePending;    // a template was sent and has not yet 
 
 // notes §16: how far a transfer to or from the instrument has got, for the pop-up
 #define REPLY_TIMEOUT_S      (15.0)    // notes §16: from the request going out to the whole reply
+#define ASK_AGAIN_S          (4.0)     // notes §24
 #define FORMULA_TIMEOUT_S    (10.0)    // with no further formula coming back
 
 typedef enum {
@@ -468,6 +455,65 @@ static void follow_transfer(void) {
     }
 }
 
+// notes §24: the port to look for, "" for the instrument's own; and when the configuration was last asked for
+static char   gPortWanted[HAKEN_PORT_MAX];
+static double gAskedAt;
+
+static bool connect_wanted(void) {
+    if (!haken_midi_connect((gPortWanted[0] != '\0') ? gPortWanted : NULL)) {
+        return false;
+    }
+    gUnanswered = true;
+    gAskedAt    = glfwGetTime();
+    return true;
+}
+
+void osmoser_connect(const char * portName) {
+    snprintf(gPortWanted, sizeof(gPortWanted), "%s", (portName != NULL) ? portName : "");
+    gHeld = NULL;                       // whatever the last port's instrument held
+
+    if (connect_wanted()) {
+        osmoser_watch_read();
+    }
+}
+
+// notes §24: once a second - the instrument switched on, plugged in or gone since
+static void follow_port(double now) {
+    if (haken_midi_device().connected) {
+        if (!haken_midi_port_present()) {
+            fprintf(stderr, "Osmoser: the instrument's port has gone\n");
+            haken_midi_disconnect();
+            gHeld = NULL;
+            synthlib_request_redraw();
+        } else if (gUnanswered && ((now - gAskedAt) >= ASK_AGAIN_S) && (gWatch.kind == eWatchNone)) {   // still starting up
+            haken_midi_request_config();
+            gAskedAt = now;
+        }
+    } else if (connect_wanted()) {
+        fprintf(stderr, "Osmoser: connected to %s\n", haken_midi_device().port);
+        synthlib_request_redraw();
+    }
+}
+
+// notes §11: the keepalive, and a re-read when the instrument announces another preset
+static void keep_in_touch(void) {
+    static double last;
+    double        now = glfwGetTime();
+
+    if ((now - last) >= 1.0) {
+        last = now;
+        follow_port(now);
+
+        if (haken_midi_device().connected) {
+            haken_midi_keepalive();
+        }
+    }
+
+    if (haken_midi_preset_changed()) {
+        osmoser_read_preset();   // notes §23
+    }
+}
+
 // notes §21: with OSMOSER_TIMING, how many formulas and formula ids a send wrote
 static void log_formula_counts(bool before) {
     static uint32_t formulas0, pairs0;
@@ -555,7 +601,7 @@ static void on_unavailable_press(void) {
     const tTemplate * shown = template_of_mode(panel_mode());
     char              text[256];
 
-    if ((shown != NULL) && (gSeenSerial > 0) && (gHeld != shown) && !sending_to_instrument()) {   // notes §18: not over a send in flight
+    if ((shown != NULL) && haken_midi_device().connected && !gUnanswered && (gHeld != shown) && !sending_to_instrument()) {   // notes §18: not over a send in flight
         gReplaceWith = shown;
         snprintf(text, sizeof(text), "The Osmose is playing a sound that is not %s %s layout. Replace its edit buffer "
                  "with the %s template? Nothing is stored.", shown->article, shown->name, shown->name);
@@ -682,6 +728,7 @@ static void follow_edit_buffer(void) {
 
     if (p->serial != gSeenSerial) {
         gSeenSerial = p->serial;
+        gUnanswered = false;
         watch_reply_size();
         gLastPreset = *p;                 // notes §13: what a block switch is worked out against
         gHeld       = NULL;
@@ -989,7 +1036,7 @@ static int init_font(void) {
 #if defined (_WIN32)
     static const char * paths[] = {"C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/segoeui.ttf", NULL};
 #elif defined (__linux__)
-    const char * paths[] = {synthlib_linux_font_path(), NULL};
+    const char *        paths[] = {synthlib_linux_font_path(), NULL};
 #else
     static const char * paths[] = {"/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Helvetica.ttc", NULL};
 #endif

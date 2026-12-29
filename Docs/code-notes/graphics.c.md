@@ -223,3 +223,12 @@ its voices - All Sound Off on channels 1-4, then MatOp 125 and 119 - and did so 
 (2026-12-18, monitored), though not during another. A send that gave way to it stopped itself at 3.2 s. So a
 MatOp 125 only asks for the configuration again (§11); during an upload that request is one more check the
 upload absorbs.
+
+## 24. Finding the instrument by itself (2026-12-29)
+
+The port was looked for once, at the start, so an Osmose switched on or plugged in later was never found until
+Instrument > Find Instrument, and one that went away still counted as connected. `follow_port()` now looks once a
+second: with nothing connected it tries the port last asked for (the one chosen under Port, or the instrument's own
+names), and when the connected port is no longer listed it lets go, which greys the panel. A port can be there before
+the instrument is ready to answer, so until a first configuration arrives it is asked again every `ASK_AGAIN_S`,
+quietly; the pop-up is only for a connection the user asked for, or the one at the start.

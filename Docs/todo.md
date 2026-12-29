@@ -22,7 +22,7 @@ built-but-unchecked work in `to-test.md`.
 - Subtractive: release on a knob via Blend into a secondary persistence (Overlay Guide's filter-cutoff example)
 - Subtractive: scale WaveBank level by voice count, so Voices does not change loudness
 - Save and load the panel as a file
-- Instrument menu: show "no port" and "Haken Editor holds the port" clearly; reconnect after sleep and replug
+- Instrument menu: show "no port" and "Haken Editor holds the port" clearly
 - About box (the icon is SynthPatchLibEdit's new one since 2026-12-12, as the owner asked)
 - Recognise layouts written by older Osmoser versions, or say why a near-match is refused
 - If the keepalive does not make the instrument announce preset changes, poll the configuration (or the name) every few seconds

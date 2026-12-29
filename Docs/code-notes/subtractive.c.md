@@ -527,3 +527,16 @@ which sends 4 voices but reads back as 0.5, so every value check flagged it.
 Addendum 2026-12-18: Filter 2's Routing is a block bit too (series), which the layout clears while Filter 2 is off,
 so the read-back turned a SERIES choice into PARALLEL - unheard until Filter 2 came back on. The read-back now leaves
 Routing as the panel has it while Filter 2 is off (the value check had shown it: control 70 sent 1, holds 0).
+
+## 64. LeCaine is wired differently (2026-12-29)
+
+A LeCaine WaveBank's columns are A1, A2, A3, A4, A5, A8 (the amplitudes of square waves at those multiples of the
+fundamental), D (duty) and F (User's Guide 6.8.1), where the other three waves have A, F1..F5, D and oD. Changing only
+BankParam put the pitch into A2 and nothing into F, so LECAINE was silent (GitHub issue 6). Now it is a wiring of its
+own: the pitch and vibrato cells move to F, and each harmonic gets the oscillator's level on Direct1 and a decimal
+constant, 1 / its number, on the Multiply row. PW is D as before. There are no further waves to stack, so Stack is off
+and keeps its setting for the next wave.
+
+Which oscillators are LeCaine goes in m48 with the blocks (§44), as two more bits. Switching to or from LECAINE is a
+layout change (§49); between the other waves it is still one poke. A template saved with the old silent LECAINE is
+still read as ours, and is wired properly at the next layout change.

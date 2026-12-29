@@ -55,6 +55,9 @@ enum {
     kBlockFilter2   = 1 << 6,
     kBlockF2Series  = 1 << 7,        // with kBlockFilter2: series, else parallel
     kBlockAll       = (1 << 8) - 1,
+    kLeCaine1       = 1 << 8,        // notes §64: not blocks, but wirings of their own
+    kLeCaine2       = 1 << 9,        // only with kBlockOsc2
+    kLeCaineBoth    = kLeCaine1 | kLeCaine2,
 };
 
 enum {
@@ -289,6 +292,7 @@ static bool          gLaidOut = false;
 
 // notes §24: WaveBank waves (BankParam values)
 static const char *const   kOscTypes[]           = {"SAW", "SQUARE", "TRIANGLE", "LECAINE"};
+#define WAVE_LECAINE    (3)
 static const char *const   kOctaves[]            = {"-2", "-1", "0", "+1", "+2"};
 static const char *const   kVoices[]             = {"1", "2", "3", "4", "5"};
 static const char *const   kFilterTypes[]        = {"LP", "HP", "BP", "NOTCH", "LP SHELF", "HP SHELF", "LADDER", "DIODE LADDER"};
@@ -799,8 +803,11 @@ static void envelope_formulas(tHakenMessage * m) {
 
 // notes §12: every cell of the layout, used both to write it and to recognise it
 typedef struct {
-    uint8_t row, column, formula;
+    uint8_t  row, column, formula;
+    uint16_t digits;                    // notes §64: with kHakenMatDec
 } tCell;
+
+static void paced_layout_cell(tHakenMessage * m, const tCell * cell, double pauseMs);
 
 // notes §24: a WaveBank's columns are A (amplitude), F1..F5 (one wave each), D (duty), oD
 #define WAVE_A_COLUMN(first)           (first)
@@ -865,8 +872,41 @@ static const tCellDef kCellDefs[] = {
     {kHakenRowBankC,                      kHakenColBankC1,                      R_DELAY_FEEDBACK,             0, kBlockDelay},
 };
 
-static tCell          gCells[COUNT(kCellDefs)]; // the layout's cells, made by lay_out()
+// notes §64: a LeCaine WaveBank's columns are A1 A2 A3 A4 A5 A8 (the harmonics' amplitudes), D, F
+#define LECAINE_F_COLUMN(first)    ((first) + 7)
+static const uint16_t kLeCaineWeights[] = {5000, 3333, 2500, 2000, 1250};      // A2 A3 A4 A5 A8: 1 / harmonic, .0001 steps
+
+static tCell          gCells[COUNT(kCellDefs) + (4 * COUNT(kLeCaineWeights))]; // the layout's cells, made by lay_out()
 static uint32_t       gCellCount;
+
+static bool is_lecaine(uint8_t firstColumn, uint32_t mask) {
+    return (mask & ((firstColumn == kHakenColBankA1) ? kLeCaine1 : kLeCaine2)) != 0;
+}
+
+// the first wave's pitch is in another column; A and D are where they were
+static uint8_t wired_column(uint8_t column, uint32_t mask) {
+    if ((column == WAVE_F_COLUMN(kHakenColBankA1, 1)) && is_lecaine(kHakenColBankA1, mask)) {
+        return LECAINE_F_COLUMN(kHakenColBankA1);
+    }
+
+    if ((column == WAVE_F_COLUMN(kHakenColBankB1, 1)) && is_lecaine(kHakenColBankB1, mask)) {
+        return LECAINE_F_COLUMN(kHakenColBankB1);
+    }
+    return column;
+}
+
+static void add_harmonics(uint8_t firstColumn, uint8_t levelFormula) {
+    for (uint32_t k = 0; k < COUNT(kLeCaineWeights); k++) {
+        uint8_t column = (uint8_t)(firstColumn + 1 + k);
+
+        gCells[gCellCount++] = (tCell){
+            kHakenRowDirect1, column, levelFormula, 0
+        };
+        gCells[gCellCount++] = (tCell){
+            kHakenRowMultiply, column, kHakenMatDec, kLeCaineWeights[k]
+        };
+    }
+}
 
 static bool role_needed(int role, uint32_t mask) {
     uint8_t blocks = kRoleBlocks[role];
@@ -893,11 +933,18 @@ static uint32_t lay_out(uint32_t mask) {
         if (  ((mask & d->blocks) == d->blocks) && ((d->notBlocks == 0) || ((mask & d->notBlocks) != d->notBlocks))
            && ((d->role < 0) || (gForm[d->role] != 0))) {
             gCells[gCellCount++] = (tCell){
-                d->row, d->column, (uint8_t)((d->role < 0) ? d->constant : gForm[d->role])
+                d->row, wired_column(d->column, mask), (uint8_t)((d->role < 0) ? d->constant : gForm[d->role]), 0
             };
         }
     }
 
+    if (mask & kLeCaine1) {
+        add_harmonics(kHakenColBankA1, FORM_OSC1_LEVEL);
+    }
+
+    if (mask & kLeCaine2) {
+        add_harmonics(kHakenColBankB1, FORM_OSC2_LEVEL);
+    }
     return (uint32_t)(next - 1);
 }
 
@@ -930,6 +977,14 @@ static uint32_t panel_mask(void) {
 
     if ((mask & kBlockFilter2) == 0) {
         mask &= ~(uint32_t)kBlockF2Series;
+    }
+
+    if (tp_step(panel_value(kSubOsc1Type), COUNT(kOscTypes) - 1) == WAVE_LECAINE) {   // notes §64
+        mask |= kLeCaine1;
+    }
+
+    if ((mask & kBlockOsc2) && (tp_step(panel_value(kSubOsc2Type), COUNT(kOscTypes) - 1) == WAVE_LECAINE)) {
+        mask |= kLeCaine2;
     }
     return mask;
 }
@@ -1056,6 +1111,10 @@ static void wave_type(tHakenMessage * m, uint8_t pokeId, double v) {
 // voices 2..n: the pitch on Direct1 and a detune multiplier on the Multiply row; the rest cleared if asked
 static void voice_cells(tHakenMessage * m, uint8_t firstColumn, uint8_t pitchFormula, double v, bool clearRest) {
     int32_t voices = 1 + tp_step(v, VOICES_MAX - 1);
+
+    if (is_lecaine(firstColumn, gMask)) {   // notes §64: those columns are the harmonics
+        return;
+    }
 
     if (((gMask & kBlockUnison) == 0) || ((firstColumn == kHakenColBankB1) && ((gMask & kBlockOsc2) == 0))) {   // notes §44
         return;
@@ -1398,10 +1457,27 @@ static void control_messages(tHakenMessage * m, uint32_t id, double v) {
     }
 }
 
+static bool stack_unused(uint32_t id) {
+    return ((id == kSubOsc1Voices) && ((gMask & kLeCaine1) != 0)) || ((id == kSubOsc2Voices) && ((gMask & kLeCaine2) != 0));
+}
+
 void subtractive_changed(uint32_t id, double normalized) {
     tHakenMessage m;
 
     ensure_laid_out();
+
+    // notes §64: LeCaine to or from another wave is a new wiring, and it has no stack
+    if (((id == kSubOsc1Type) || (id == kSubOsc2Type)) && (((panel_mask() ^ gMask) & kLeCaineBoth) != 0)) {
+        gLayoutChanged = true;
+        return;
+    }
+
+    if (stack_unused(id)) {
+        if ((gMask & kBlockUnison) == 0) {
+            panel_set_value(id, 0.0);
+        }
+        return;
+    }
 
     // notes §63: a Stack of 2 or more needs the unison block - switch it on, which lays the stack out too
     if (((id == kSubOsc1Voices) || (id == kSubOsc2Voices)) && (tp_step(normalized, VOICES_MAX - 1) > 0) && ((gMask & kBlockUnison) == 0)) {
@@ -1515,7 +1591,7 @@ void subtractive_send_template(void) {
     // a while after those, so nothing may follow them; a read-back mends whatever they took with them (§28)
     for (uint32_t i = 0; i < gCellCount; i++) {
         if (!routing_cell(i)) {
-            paced_cell(&m, gCells[i].row, gCells[i].column, gCells[i].formula, TEMPLATE_CELL_PAUSE_MS);
+            paced_layout_cell(&m, &gCells[i], TEMPLATE_CELL_PAUSE_MS);
         }
     }
 
@@ -1642,6 +1718,22 @@ static void paced_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t v
     haken_midi_pause(pauseMs);
 }
 
+static void paced_layout_cell(tHakenMessage * m, const tCell * cell, double pauseMs) {
+    if (cell->formula == kHakenMatDec) {
+        haken_matrix_decimal(m, cell->row, cell->column, cell->digits);
+        haken_midi_send(m);
+        haken_message_clear(m);
+        haken_midi_pause(pauseMs);
+    } else {
+        paced_cell(m, cell->row, cell->column, cell->formula, pauseMs);
+    }
+}
+
+static bool cell_holds(const tHakenPreset * p, const tCell * cell) {
+    return (p->matrix[cell->row][cell->column] == cell->formula)
+           && ((cell->formula != kHakenMatDec) || (p->matDec[cell->row][cell->column] == cell->digits));
+}
+
 // notes §48: every control's value that is not structural, and the layout description
 static void value_messages(tHakenMessage * m) {
     for (uint32_t id = 0; id < kSubControlCount; id++) {
@@ -1675,8 +1767,8 @@ static bool expected_cell(uint32_t row, uint32_t column) {
 
     if ((gMask & kBlockUnison) && ((row == kHakenRowDirect1) || (row == kHakenRowMultiply))) {
         for (int32_t voice = 2; voice <= VOICES_MAX; voice++) {
-            bool a = (int32_t)(1 + tp_step(panel_value(kSubOsc1Voices), VOICES_MAX - 1)) >= voice;
-            bool b = ((gMask & kBlockOsc2) != 0) && ((int32_t)(1 + tp_step(panel_value(kSubOsc2Voices), VOICES_MAX - 1)) >= voice);
+            bool a = !is_lecaine(kHakenColBankA1, gMask) && ((int32_t)(1 + tp_step(panel_value(kSubOsc1Voices), VOICES_MAX - 1)) >= voice);
+            bool b = ((gMask & kBlockOsc2) != 0) && !is_lecaine(kHakenColBankB1, gMask) && ((int32_t)(1 + tp_step(panel_value(kSubOsc2Voices), VOICES_MAX - 1)) >= voice);
 
             if ((a && (column == WAVE_F_COLUMN(kHakenColBankA1, voice))) || (b && (column == WAVE_F_COLUMN(kHakenColBankB1, voice)))) {
                 return true;
@@ -1710,8 +1802,8 @@ void subtractive_send_missing(const tHakenPreset * p) {
     }
 
     for (uint32_t i = 0; i < gCellCount; i++) {
-        if (!routing_cell(i) && (p->matrix[gCells[i].row][gCells[i].column] != gCells[i].formula)) {
-            paced_cell(&m, gCells[i].row, gCells[i].column, gCells[i].formula, MEND_CELL_PAUSE_MS);
+        if (!routing_cell(i) && !cell_holds(p, &gCells[i])) {
+            paced_layout_cell(&m, &gCells[i], MEND_CELL_PAUSE_MS);
         }
     }
 
@@ -1748,6 +1840,11 @@ bool subtractive_text(uint32_t id, double v, char * out, size_t size) {
     }
 
     if ((blocks != 0) && ((panel_mask() & blocks) != blocks)) {   // notes §44
+        snprintf(out, size, "off");
+        return true;
+    }
+
+    if (stack_unused(id)) {   // notes §64
         snprintf(out, size, "off");
         return true;
     }
@@ -1911,6 +2008,10 @@ bool subtractive_text(uint32_t id, double v, char * out, size_t size) {
 static int32_t voices_in(const tHakenPreset * p, uint8_t firstColumn, uint8_t pitchFormula) {
     int32_t voices = 1;
 
+    if (is_lecaine(firstColumn, gMask)) {
+        return 1;
+    }
+
     if (((gMask & kBlockUnison) == 0) || ((firstColumn == kHakenColBankB1) && ((gMask & kBlockOsc2) == 0))) {
         return 1;
     }
@@ -1966,7 +2067,7 @@ static bool layout_matches(const tHakenPreset * p) {
     }
 
     for (uint32_t i = 0; i < gCellCount; i++) {
-        if (p->matrix[gCells[i].row][gCells[i].column] != gCells[i].formula) {
+        if (!cell_holds(p, &gCells[i])) {
             static char text[96];
 
             snprintf(text, sizeof(text), "row %u column %u holds %u, not %u", gCells[i].row, gCells[i].column,
@@ -2012,6 +2113,12 @@ static bool layout_matches(const tHakenPreset * p) {
 // the instrument's m48 still describes
 bool subtractive_matches_intended(const tHakenPreset * p) {
     lay_out(panel_mask());
+
+    if (  (p->matPoke[kHakenMatPokeBankParamA] != tp_step(panel_value(kSubOsc1Type), COUNT(kOscTypes) - 1))
+       || ((gMask & kBlockOsc2) && (p->matPoke[kHakenMatPokeBankParamB] != tp_step(panel_value(kSubOsc2Type), COUNT(kOscTypes) - 1)))) {
+        gMismatch = "an oscillator's wave";   // notes §64
+        return false;
+    }
     return layout_matches(p);
 }
 
@@ -2022,7 +2129,7 @@ bool subtractive_matches(const tHakenPreset * p) {
     uint32_t keepMask = gMask;
     bool     keepLaid = gLaidOut;
 
-    if ((word < 1) || (word > kBlockAll + 1)) {   // the mask + 1, so an untouched macro (0) is no layout
+    if ((word < 1) || (word > (kBlockAll | kLeCaineBoth) + 1)) {   // the mask + 1, so an untouched macro (0) is no layout
         gMismatch = "no layout description (m48)";
         return false;
     }
@@ -2099,9 +2206,14 @@ void subtractive_read_back(const tHakenPreset * p) {
     if (gMask & kBlockOsc2) {   // notes §63: a block that is off keeps the panel's own setting
         tp_set_choice(kSubOsc2Type, p->matPoke[kHakenMatPokeBankParamB], COUNT(kOscTypes) - 1);
     }
-    tp_set_choice(kSubOsc1Voices, voices_in(p, kHakenColBankA1, FORM_OSC1_PITCH) - 1, VOICES_MAX - 1);
-    tp_set_choice(kSubOsc2Voices, voices_in(p, kHakenColBankB1, FORM_OSC2_PITCH) - 1, VOICES_MAX - 1);
 
+    if (!is_lecaine(kHakenColBankA1, gMask)) {   // notes §64: keeps the panel's own setting
+        tp_set_choice(kSubOsc1Voices, voices_in(p, kHakenColBankA1, FORM_OSC1_PITCH) - 1, VOICES_MAX - 1);
+    }
+
+    if (!is_lecaine(kHakenColBankB1, gMask)) {
+        tp_set_choice(kSubOsc2Voices, voices_in(p, kHakenColBankB1, FORM_OSC2_PITCH) - 1, VOICES_MAX - 1);
+    }
     uint8_t filterType = p->matPoke[HAKEN_MAT_POKE_OSCFIL_TYPE(BANK_FILTER)];
     uint8_t filterOpt  = p->matPoke[HAKEN_MAT_POKE_OSCFIL_OPT(BANK_FILTER)];
 
