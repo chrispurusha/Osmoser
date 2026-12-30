@@ -44,9 +44,13 @@
 
 #include "hakenMidi.h"
 
-#define STREAM_MAX       (512)
-#define SEND_GAP_MS      (send_gap_ms()) // notes §3: 0.8 ms; the Haken Editor's own pace is 1.1
-#define SEND_PER_LIST    (32)            // messages per packet list, each with its own time stamp
+#define STREAM_MAX          (512)
+#define CC_ALL_SOUND_OFF    (120)
+#define CC_ALL_NOTES_OFF    (123)
+#define KEY_LOST_S          (30.0)          // notes §20
+#define CC_SUSTAIN          (64)
+#define SEND_GAP_MS         (send_gap_ms()) // notes §3: 0.8 ms; the Haken Editor's own pace is 1.1
+#define SEND_PER_LIST       (32)            // messages per packet list, each with its own time stamp
 
 #if defined (_WIN32)
 static HMIDIIN         gSource;
@@ -83,13 +87,56 @@ static bool            gLowIsExtended;   // cc97 (m49..m90) rather than cc86
 static uint8_t         gFormSel;
 static uint8_t         gDecHi, gDecLo;   // notes §13: the digits for the next MatVal 49
 static _Atomic bool    gPresetChanged;
+static uint8_t         gDown[16][128];   // notes §20: the keys that are down
+static uint32_t        gDownCount;
+static bool            gPedalDown;
+static _Atomic bool    gBusy;
+static _Atomic double  gQuietFrom;
 
 // receive-thread state, touched only by read_proc
-static int             gStream  = -1;
+static int             gStream = -1;
 static uint8_t         gStreamBytes[STREAM_MAX];
 static uint32_t        gStreamLength;
 static uint8_t         gVersHi;
 static bool            gHaveVersHi;
+
+static double seconds_now(void) {
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + ((double)ts.tv_nsec / 1e9);
+}
+
+// notes §20
+static void note_activity(void) {
+    atomic_store(&gQuietFrom, seconds_now());
+    atomic_store(&gBusy, (gDownCount > 0) || gPedalDown || gConfigOpen);
+}
+
+static void key(uint8_t channel, uint8_t note, bool down) {
+    if (gDown[channel][note] != (uint8_t)down) {
+        gDown[channel][note] = (uint8_t)down;
+        gDownCount           = down ? (gDownCount + 1) : (gDownCount - 1);
+    }
+    note_activity();
+}
+
+static void keys_up(void) {
+    memset(gDown, 0, sizeof(gDown));
+    gDownCount = 0;
+    note_activity();
+}
+
+static void keys_forgotten(void) {
+    gPedalDown = false;
+    keys_up();
+}
+
+double haken_midi_silent_seconds(void) {
+    double quiet = seconds_now() - atomic_load(&gQuietFrom);
+
+    return (atomic_load(&gBusy) && (quiet < KEY_LOST_S)) ? 0.0 : quiet;
+}
 
 static const char * hardware_name(uint8_t field) {
     static const char *const kNames[] = {
@@ -187,6 +234,7 @@ static void end_stream(void) {
         char     name[HAKEN_NAME_MAX];
 
         gConfigOpen            = false;
+        note_activity();
         uint32_t o = 0;
 
         for (uint32_t i = 0; (i < gStreamLength) && ((o + 1) < sizeof(name)); i++) {
@@ -214,9 +262,11 @@ static void matrix_cc(uint8_t cc, uint8_t value) {
     if (cc == kHakenCcMatOp) {
         if (value == kHakenMatClear) {   // notes §7: the instrument loaded another preset
             atomic_store(&gPresetChanged, true);
+            keys_forgotten();
         } else if (value == kHakenMatStart) {
             gInMatrix   = true;
             gConfigOpen = true;
+            note_activity();
             memset(gReading.matrix, 0, sizeof(gReading.matrix));
             memset(gReading.matDec, 0, sizeof(gReading.matDec));
         } else if (value == kHakenMatNoHilite) {
@@ -260,10 +310,7 @@ static void ch16_cc(uint8_t cc, uint8_t value) {
     } else if ((cc == kHakenCcVersLo) && gHaveVersHi) {
         gDevice.firmware = ((128.0 * gVersHi) + value) / 100.0;
     } else if ((cc == kHakenCcTask) && (value == kHakenTaskReducePoly)) {
-        struct timespec ts;
-
-        clock_gettime(CLOCK_MONOTONIC, &ts);
-        gDevice.reducePolyAt = (double)ts.tv_sec + ((double)ts.tv_nsec / 1e9);
+        gDevice.reducePolyAt = seconds_now();
     } else if (cc == kHakenCcUsage) {     // notes §10: 32 x DSP + usage in 4% units
         if ((value >> 5) < 4) {
             gDevice.dspUsage[value >> 5] = (uint8_t)((value & 31) * 4);
@@ -310,6 +357,11 @@ static void ch1_cc(uint8_t cc, uint8_t value) {
         gReading.macro[macro] = (macro <= 6) ? (word / (double)(127 << 7)) : ((word - 0x2000) / (double)0x2000);
     }
     gReading.ch1[cc] = value;
+
+    if (cc == CC_SUSTAIN) {
+        gPedalDown = value > 0;
+        note_activity();
+    }
     gLowBits         = 0;
     gLowIsExtended   = false;
 }
@@ -334,6 +386,18 @@ static void message(const uint8_t * m, uint32_t length) {
         return;
     }
     end_stream();   // notes §1: the instrument does not always close a stream
+
+    if ((channel != kHakenCh16) && ((status == 0x90) || (status == 0x80)) && (length == 3)) {
+        key(channel, m[1], (status == 0x90) && (m[2] > 0));
+    }
+
+    if ((channel != kHakenCh16) && (status == 0xB0) && ((m[1] == CC_ALL_SOUND_OFF) || (m[1] == CC_ALL_NOTES_OFF))) {
+        keys_up();   // on every channel, whichever it names; a key still held is then started again
+    }
+
+    if ((channel != kHakenCh16) && (status == 0xD0) && (m[1] > 0)) {   // a key already down when we connected
+        note_activity();
+    }
 
     if ((channel == kHakenCh1) && (status == 0xB0) && (length == 3)) {
         ch1_cc(m[1], m[2]);
@@ -588,6 +652,7 @@ void haken_midi_disconnect(void) {
     pthread_mutex_unlock(&gQueueLock);
 
     pthread_mutex_lock(&gLock);
+    keys_forgotten();
     gDevice = (tHakenDevice){
         0
     };
@@ -938,6 +1003,7 @@ void haken_midi_disconnect(void) {
     pthread_mutex_unlock(&gQueueLock);
 
     pthread_mutex_lock(&gLock);
+    keys_forgotten();
     gDevice = (tHakenDevice){
         0
     };
@@ -1140,6 +1206,7 @@ void haken_midi_disconnect(void) {
     gSource = 0;
     gDest   = 0;
     pthread_mutex_lock(&gLock);
+    keys_forgotten();
     gDevice = (tHakenDevice){
         0
     };

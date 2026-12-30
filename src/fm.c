@@ -101,6 +101,7 @@ _Static_assert(kRoleCount <= 43, "every role needs a formula of its own");
 #define RATIO_SPAN                (16.0)     // notes §4: the pitch formula is 16 x the key x the ratio macro
 #define FINE_CENTS                (50.0)
 #define FEEDBACK_HEIGHT           (20)       // notes §5: a fifth of a cycle at full, the edge of noise
+#define SILENT_S                  (1.0)      // notes §9: after the release
 #define BRIGHT_HEIGHT             (90)       // DSF S at most 0.9
 #define AMP_INTERP                (4)        // subtractive.c notes §61
 #define GATE_INTERP               (4)
@@ -154,8 +155,9 @@ static const char *const   kMonoPriorities[]    = {"LAST", "LOUDEST"};
 static const char *const   kPolyphonies[]       = {"2", "3", "4", "6", "8"};
 static const uint8_t       kPolyphonyIds[]      = {2, 3, 4, 6, 8};
 
-static uint32_t            gAlgorithm;   // the layout the cells below describe
-static uint32_t            gBrightMask;  // notes §9: the operators with a B cell
+static uint32_t            gAlgorithm;     // the layout the cells below describe
+static uint32_t            gBrightMask;    // notes §9: the operators with a B cell
+static uint32_t            gBrightLeaving; // notes §9: of those, the ones to go when nothing sounds
 static bool                gLaidOut;
 static bool                gLayoutChanged;
 
@@ -537,17 +539,52 @@ static bool structural_ok(const tHakenPreset * p) {
 
 // ---------------------------------------------------------------- values
 
-// notes §9: Bright leaving or returning to 0 adds or clears its cell, and m48 says so
-static void bright_cell(tHakenMessage * m, uint32_t op) {
-    uint32_t mask = bright_mask_of_panel();
-    uint32_t bit  = 1u << (op - 1);
+static void bright_cell_write(tHakenMessage * m, uint32_t op, bool in) {
+    uint32_t bit = 1u << (op - 1);
 
-    if (!gLaidOut || ((mask & bit) == (gBrightMask & bit))) {
+    lay_out(gAlgorithm, in ? (gBrightMask | bit) : (gBrightMask & ~bit));
+    haken_matrix_cell(m, kHakenRowDirect1, (uint8_t)HAKEN_OSCFIL_B_COLUMN(op), in ? FORM(R_BRIGHT1 + op - 1) : 0);
+}
+
+// notes §9: Bright leaving 0 adds its cell; returning to 0 leaves it there until nothing sounds. m48 says which are in
+static void bright_cell(tHakenMessage * m, uint32_t op) {
+    uint32_t bit = 1u << (op - 1);
+
+    if (!gLaidOut) {
         return;
     }
-    lay_out(gAlgorithm, (gBrightMask & ~bit) | (mask & bit));
-    haken_matrix_cell(m, kHakenRowDirect1, (uint8_t)HAKEN_OSCFIL_B_COLUMN(op), (mask & bit) ? FORM(R_BRIGHT1 + op - 1) : 0);
-    haken_macro(m, MACRO_LAYOUT, layout_word());
+
+    if ((bright_mask_of_panel() & bit) == 0) {
+        gBrightLeaving |= gBrightMask & bit;
+        return;
+    }
+    gBrightLeaving &= ~bit;
+
+    if ((gBrightMask & bit) == 0) {
+        bright_cell_write(m, op, true);
+        haken_macro(m, MACRO_LAYOUT, layout_word());
+    }
+}
+
+// notes §9: any matrix cell written cuts the sound for 0.2 s, so the cells of a Bright at 0 go once the last note has died away
+static void fm_silent(double seconds) {
+    double        release = tp_release_t60_s((int32_t)lround(panel_value(kFmAmpRelease) * RELEASE_PERSIST_MAX));
+    tHakenMessage m;
+
+    if ((gBrightLeaving == 0) || (seconds < release + SILENT_S)) {
+        return;
+    }
+    haken_message_clear(&m);
+
+    for (uint32_t op = 1; op <= FM_OPERATORS; op++) {
+        if (gBrightLeaving & (1u << (op - 1))) {
+            bright_cell_write(&m, op, false);
+        }
+    }
+
+    haken_macro(&m, MACRO_LAYOUT, layout_word());
+    haken_midi_send(&m);
+    gBrightLeaving = 0;
 }
 
 static void control_messages(tHakenMessage * m, uint32_t id, double v) {
@@ -659,6 +696,7 @@ static void fm_send_values(void) {
 static void fm_send_template(void) {
     static tHakenMessage m;
 
+    gBrightLeaving = 0;
     lay_out(algorithm_of_panel(), bright_mask_of_panel());
     haken_message_clear(&m);
     haken_cc(&m, kHakenCh16, kHakenCcMatOp, kHakenMatClear);
@@ -752,7 +790,7 @@ static void fm_send_missing(const tHakenPreset * p) {
 static void fm_change_layout(const tHakenPreset * p) {
     static tHakenMessage m;
 
-    lay_out(algorithm_of_panel(), bright_mask_of_panel());
+    lay_out(algorithm_of_panel(), bright_mask_of_panel() | gBrightLeaving);
     haken_formula_skip_unchanged(true);
     haken_message_clear(&m);
     level_formulas(&m);
@@ -918,7 +956,7 @@ static bool layout_matches(const tHakenPreset * p) {
 }
 
 static bool fm_matches_intended(const tHakenPreset * p) {
-    lay_out(algorithm_of_panel(), bright_mask_of_panel());
+    lay_out(algorithm_of_panel(), bright_mask_of_panel() | gBrightLeaving);
     return layout_matches(p);
 }
 
@@ -929,16 +967,19 @@ static bool fm_matches(const tHakenPreset * p) {
     bool     laid = gLaidOut;
 
     if ((word < FM_LAYOUT_BASE) || (word >= (FM_LAYOUT_BASE + FM_LAYOUT_WORDS))) {
-        gMismatch = "no FM layout description (m48)";
+        gMismatch      = "no FM layout description (m48)";
+        gBrightLeaving = 0;
         return false;
     }
     lay_out((uint32_t)(word - FM_LAYOUT_BASE) % 8, (uint32_t)(word - FM_LAYOUT_BASE) / 8);
 
     if (layout_matches(p)) {
+        gBrightLeaving &= gBrightMask;
         return true;
     }
+    gBrightLeaving = 0;
     lay_out(keep, keepMask);
-    gLaidOut = laid;
+    gLaidOut       = laid;
     return false;
 }
 
@@ -1088,6 +1129,7 @@ const tTemplate kFmTemplate = {
     .formulaList      = fm_formula_list,
     .takeLayoutChange = fm_take_layout_change,
     .tick             = fm_tick,
+    .silent           = fm_silent,
     .changed          = fm_changed,
     .text             = fm_text,
     .envelope         = &kFmEnvValues,

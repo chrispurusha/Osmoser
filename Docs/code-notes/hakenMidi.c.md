@@ -164,3 +164,11 @@ compile exactly what they did (checked by preprocessing for each, 2026-12-19). I
 
 Whether the connected port is still listed: by its endpoint on the Mac, by its name on Windows and Linux. Asked once
 a second (graphics.c notes §24).
+
+## 20. `haken_midi_silent_seconds()`
+
+How long nothing has been played, for what would be heard if it were sent during a note. The haken port repeats every note,
+those sent to it included. Keys down, the sustain pedal, a configuration being read and any pressure count as playing.
+An All Sound Off lifts every key whichever channel it names: after a layout change the instrument sends it on channels
+1-4 only, then starts a held note again on another channel, and never ends the old one. A key silent for 30 s is taken as
+lost. An instrument that repeated no notes would seem silent always, which is how it was before.

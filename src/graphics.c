@@ -1123,6 +1123,9 @@ void do_graphics_loop(void) {
             }
         }
 
+        if ((gHeld != NULL) && (gHeld->silent != NULL) && !send_in_flight() && !layout_in_flight()) {
+            gHeld->silent(haken_midi_silent_seconds());
+        }
         haken_editor_tick();
 
         static bool laterDone = false;   // notes §5: a test aid - switch blocks or the algorithm once our layout is in

@@ -51,6 +51,7 @@ typedef struct {
     uint32_t (*formulaList)(uint8_t * out);                      // the formulas to request after a match
     bool (*takeLayoutChange)(void);                              // a structural switch is waiting
     void (*tick)(void);                                          // every loop
+    void (*silent)(double seconds);                              // every loop while it is held and nothing sounds; may be NULL - fm.c notes §9
     void (*changed)(uint32_t id, double normalized);             // one control, live
     bool (*text)(uint32_t id, double normalized, char * out, size_t size);
     const tEnvValues * envelope;                                 // how its envelopes read their dials

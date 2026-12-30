@@ -88,8 +88,17 @@ sent with the structure, and so are left out.
 A DSF whose S column holds a cell is never a pure sine, even when the formula there reads 0 (watched with formFloat:
 -7.6e-37): it plays harmonics 26 dB apart (S about 0.05), and a negative S changes nothing. Only an empty S column
 gives the pure sine, which the User's Guide calls the optimised case. So an operator has its B cell only while its
-Bright is above 0. Bright leaving 0 writes the cell (one plain cell, no pause - not a routing cell) and returning to
-0 clears it, at once, with the layout word; no layout change and no check round. m48's word carries the mask:
+Bright is above 0. **Any matrix cell written cuts the sound for 200 ms** (measured 2026-12-30: a cell in, a cell out,
+even the same value again; a macro cuts nothing), so the two ways differ:
+
+- Bright leaving 0 writes the cell at once (one plain cell, no pause - not a routing cell), with the layout word. On a
+  held note that is still one gap.
+- Bright returning to 0 only moves its macro, and the cell stays: about what 1% sounds like. `fm_silent()` clears it once
+  no key is down and the amplifier's release and a second more have passed (`hakenMidi.c.md` §20), and the sine is then
+  pure. Bright raised again before that needs no cell, so no gap.
+
+There is no layout change and no check round. `gBrightLeaving` holds the operators waiting; a layout change keeps their
+cells, another sound in the edit buffer forgets them. m48's word carries the mask:
 0x1000 + algorithm + 8 x mask, where bit k - 1 is operator k. Measured: Bright 0 a pure sine (nothing within 60 dB),
 0.5 harmonics 4.6 dB apart, and back to 0 pure again, the layout recognised throughout.
 

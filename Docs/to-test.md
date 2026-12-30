@@ -59,7 +59,7 @@ to `todo.md`.
 - HAKEN MATRIX by hand (2026-12-18; self-test passed for a decimal, a mute and a clear): typing A, A', W, 7, .25, Delete, Space, + / -, arrows; the cell list; heading menus for an Osc/Filter type and option, a bank type, an SG type and the Audio/Sub row types - each by ear and read back
 - HAKEN FORMULAS by hand (self-test passed for W height): drag each shelf end on X, Y, Z; lists (curve, input, multiply, macro, ancillary); Interpolation / Persistence drags; PRIMARY/SECONDARY; Copy formula from; the values read back the same after choosing the formula again
 - HAKEN pages after choosing another preset on the Osmose: the matrix follows, the formulas are read again
-- FM tab by ear (measured 12-18: pitch, index law, feedback range, Bright, mod envelope, carrier levels - findings): the default 2>1 sound at Index 50%; each algorithm; does full Feedback's light hash suit; is Bright's range useful; dragging Bright off 0 and back while a note plays - clicks as the cell comes and goes?
+- FM tab by ear (measured 12-18: pitch, index law, feedback range, Bright, mod envelope, carrier levels - findings): the default 2>1 sound at Index 50%; each algorithm; does full Feedback's light hash suit; is Bright's range useful; Bright to 0% while a key is held on the Osmose itself (checked 12-30 with MIDI notes: no gap)
 - FM: Index on knob i, Op 2 level on v and Mod on vi (and the mod slider) from the Osmose's own knobs; does the Osmose show the knob names
 - FM: switch the algorithm while a note is held - clicks? (the routing cells go in one at a time, 800 ms apart)
 - FM template sent from the menu (Instrument > Send FM Template) over a factory preset, and from a touch on the grey FM page
