@@ -1,78 +1,67 @@
 # Osmoser
 
-A native macOS (and, experimentally, Windows and Linux) editor and librarian for the Expressive E Osmose and other instruments with Haken Audio's
-EaganMatrix sound engine (Continuum, ContinuuMini, EaganMatrix Module). Built on
-[SynthLib](https://github.com/chrispurusha/SynthLib). Work in progress: the SUBTRACTIVE, FM and DRUM tabs are there to play
-with, and the HAKEN tab edits the full matrix. Tried only with an Osmose 49 so far.
+[![Osmoser: a native editor for the Osmose. For Mac, Windows and Linux](Docs/Osmoser-promo.png)](https://github.com/chrispurusha/Osmoser)
 
-**The easiest way to install it is with [ChrisPurushaInstaller](https://github.com/chrispurusha/ChrisPurushaInstaller)**, for macOS and Windows. That also keeps it up to date, and can remove it.
-Every download, the Linux version included, is on the [releases page](https://github.com/chrispurusha/Osmoser/releases).
+A native editor for the Expressive E Osmose and other instruments with Haken Audio's EaganMatrix sound engine (Continuum, ContinuuMini, EaganMatrix Module).
+An application for Mac, Windows (experimental) and Linux (experimental). Work in progress, and tried with an Osmose 49 so far.
 
-## Aims
-
-- **Analogue-style editing first.** A panel of oscillators, filters, envelopes and effects in the familiar order,
-  driving a template EaganMatrix preset through its macros and configuration messages - the "overlay" approach
-  Haken documents for third-party controllers. The full matrix and formula editor may follow.
-- **A librarian.** Read the user and system preset names, select and store presets, keep preset files.
-- **Native and quick.** No Max runtime.
-
-It talks to the instrument over Haken Audio's published MIDI protocol (`HakenMidi.h` and the *EaganMatrix Overlay
-Developer's Guide*, both from Haken Audio). Close the Haken Editor first: it holds the instrument's USB MIDI port.
-
-## Status
+**The easiest way to install it is with [ChrisPurushaInstaller](https://github.com/chrispurusha/ChrisPurushaInstaller)**, which also keeps it up to date and can remove it.
+Or download it from the [releases page](https://github.com/chrispurusha/Osmoser/releases) and follow the "Read Me First.txt" inside:
 
 | | |
 |---|---|
-| `tools/osmose_probe` | Command line: list MIDI ports, watch and decode what the instrument sends, ask for its configuration and preset names. Read-only. Works with an Osmose on firmware 10.52 |
-| Application | Osmoser.app: a SUBTRACTIVE tab (two oscillators, mixer, filter), an FM tab (four operators, eight algorithms) and a DRUM tab (a struck 16-mode resonator) that each write their own layout into the instrument's edit buffer, and a HAKEN tab - the full EaganMatrix editor in progress: the matrix and the formula editor work live; global controls, bank properties, graphs and presets are next |
+| Mac | `.dmg`: macOS 12 or later, Apple silicon or Intel |
+| Windows | `-windows.zip`: Windows 10 or 11. `x64` for an ordinary PC, `arm64` for Windows on ARM |
+| Linux | `-linux.tar.gz`: glibc 2.31 or later (Ubuntu 20.04, Debian 11), X11 or XWayland. Intel and ARM |
 
-See `Docs/design.md` for the plan and `Docs/todo.md` for what is next.
+It is free and open source. Donations are gratefully received: see [Support](#support).
+
+## What it does
+
+Four tabs, each its own way into the sound engine:
+
+| | |
+|---|---|
+| **SUBTRACTIVE** | An analogue-style synthesizer: oscillators, mixer, filter, envelopes, modulation and effects in the familiar order |
+| **FM** | Four operators and eight algorithms |
+| **DRUM** | A struck, 16-mode resonator |
+| **HAKEN** | The EaganMatrix itself: the matrix and the formula editor work live. In progress |
+
+The first three each write their own layout into the instrument's edit buffer, replacing the sound being edited there. The HAKEN tab edits the sound that is loaded.
+
+It is native and quick, with no Max runtime. It talks to the instrument over Haken Audio's published MIDI protocol (`HakenMidi.h` and the *EaganMatrix Overlay
+Developer's Guide*).
+
+## Using it
+
+1. Connect the instrument by USB, and close the Haken Editor: it holds the MIDI port Osmoser needs.
+2. Open Osmoser. If it says there is no instrument, choose Instrument > **Find Instrument**.
+3. Pick a tab, and play.
+
+## State of it
+
+| | |
+|---|---|
+| Mac, with an Osmose 49 | What it is made and tried on |
+| Other EaganMatrix instruments | They share the protocol, but have not been tried here |
+| Windows | Light testing: connecting and reading the preset work, sending a template needs more checking |
+| Linux | Not yet tried with a real instrument |
+| The HAKEN tab | A CONNECTIONS page, which says the matrix in words, and Undo and Redo are in the code here, newer than release 1.1.3. Bank properties, graphs and the preset library are still to come |
+
+The plan is in [Docs/design.md](Docs/design.md), and what is next in [Docs/todo.md](Docs/todo.md). A report helps, that something works as much as that it does not:
+please [open an issue](https://github.com/chrispurusha/Osmoser/issues/new) with your instrument, its firmware and your system.
 
 ## Building
 
-Clone beside SynthLib:
-
-```
-git clone --recurse-submodules https://github.com/chrispurusha/SynthLib.git
-git clone https://github.com/chrispurusha/Osmoser.git
-```
-
-`./do-build` builds a universal Release app and installs it in `/Applications` (`--no-install` builds only; it will not
-replace a running copy). Or open `Osmoser.xcodeproj` and build; either runs `../SynthLib/do-build` first. The probe needs only the Xcode command
-line tools:
-
-```
-./tools/do-tools
-./build/osmose_probe list
-```
-
-After editing source files, run `./do-uncrustify` (`brew install uncrustify`).
-
-**Windows** is cross-built on the Mac with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) in
-`~/Developer/llvm-mingw`: `tools/do-windows` builds `build/windows-x86_64/Osmoser.exe` and
-`build/windows-aarch64/Osmoser.exe`, each one self-contained file. See [Docs/windows.md](Docs/windows.md).
-
-**Linux** (x86_64 and aarch64) is cross-built on the Mac with zig: `../SynthLib/tools/do-linux-app .` builds
-`build-linux-<arch>/Osmoser`. See [SynthLib's build notes](https://github.com/chrispurusha/SynthLib/blob/main/Docs/build.md),
-"Linux". Not tried with a real instrument there yet.
-
-## Releases
-
-```
-./do-release 0.1.0-beta.1   # the first one: no tag to bump from yet
-./do-release beta           # after that: the next beta from the newest V* tag (patch, minor, major, final too)
-```
-
-A clean universal (arm64 + x86_64) Release build, ad-hoc signed, in a `.dmg` on the Desktop with a
-`Read Me First.txt` on clearing the quarantine flag (the app is not notarized). The script prints the `git tag`
-commands; it never tags or pushes. It then runs `./do-release-windows` at the same version, which writes
-`Osmoser-<version>-windows.zip` beside the `.dmg` (x64 and arm64; `OSMOSER_RELEASE_SKIP_WINDOWS=1` leaves it out),
-and `./do-release-linux`, which writes `Osmoser-<version>-linux.tar.gz` (x86_64 and aarch64, experimental;
-`OSMOSER_RELEASE_SKIP_LINUX=1` leaves it out).
+See [Docs/build.md](Docs/build.md). It is built on a Mac, with [SynthLib](https://github.com/chrispurusha/SynthLib) checked out beside this folder.
 
 ## Support
 
 If this is useful to you, you can [buy me a coffee](https://www.buymeacoffee.com/chrispurusha).
+
+## Licence
+
+GPL v3 or later: [LICENSE](LICENSE). Others' work it uses: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Trademarks
 
