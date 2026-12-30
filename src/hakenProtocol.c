@@ -158,6 +158,14 @@ void haken_formula(tHakenMessage * m, uint8_t formula, const tHakenPoke * overri
     gWrittenKnown[formula] = true;
 }
 
+void haken_formula_fresh(uint8_t values[128]) {
+    memset(values, 0, 128);
+
+    for (uint32_t i = 0; i < FORMULA_BASE_COUNT; i++) {
+        values[kFormulaBase[i].id] = kFormulaBase[i].value;
+    }
+}
+
 void haken_formula_counts(uint32_t * formulas, uint32_t * pairs, uint32_t * whole) {
     *formulas = gFormulasSent;
     *pairs    = gFormulaPairs;

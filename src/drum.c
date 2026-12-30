@@ -127,8 +127,11 @@ enum {
 #define Q_QB                    (7)
 #define Q_SA                    (8)
 #define Q_F1                    (9)
+#define Q_PEAK_B1               (12)   // the three spectral peaks: widths 12-14, amplitudes 15-17
+#define Q_PEAK_A3               (17)
 #define Q_SEL3                  (18)
 #define Q_NEUTRAL_R             (50)   // -1..1 as 0..100
+#define Q_NEUTRAL_PEAK          (50)   // an amplitude of 0: notes §6
 
 static const uint8_t       kColumnProps[]    = {Q_SF, Q_QF, Q_B, Q_SA, Q_SB, 0};   // columns 3..8
 #define BIQ_COLUMN(k)    ((uint8_t)(kHakenColBankA1 + 2 + (k)))                    // k = 0 for column 3
@@ -351,7 +354,30 @@ static void play_mode(tHakenMessage * m) {
     haken_pokes(m, kHakenStreamMat, pokes, COUNT(pokes));
 }
 
-// notes §6: every property at zero (R at its middle) so the columns alone say what the bank does
+static bool gPeaksLeft;   // the sound read back has them at something else
+
+static uint32_t neutral_peaks(tHakenPoke * pokes) {
+    uint32_t n = 0;
+
+    for (uint8_t id = Q_PEAK_B1; id <= Q_PEAK_A3; id++) {
+        pokes[n++] = (tHakenPoke){
+            id, Q_NEUTRAL_PEAK
+        };
+    }
+
+    gPeaksLeft = false;
+    return n;
+}
+
+static void mend_peaks(tHakenMessage * m) {   // notes §6
+    tHakenPoke pokes[8];
+
+    if (gPeaksLeft) {
+        haken_pokes(m, STREAM_BIQSIN_POKE, pokes, neutral_peaks(pokes));
+    }
+}
+
+// notes §6: every property at zero (R and the peaks at their middle) so the columns alone say what the bank does
 static void bank_properties(tHakenMessage * m) {
     tHakenPoke pokes[24];
     uint32_t   n = 0;
@@ -361,6 +387,8 @@ static void bank_properties(tHakenMessage * m) {
             id, (uint8_t)((id == Q_R) ? Q_NEUTRAL_R : 0)
         };
     }
+
+    n += neutral_peaks(&pokes[n]);
 
     for (uint32_t k = 0; k < COUNT(kColumnProps); k++) {
         pokes[n++] = (tHakenPoke){
@@ -618,6 +646,7 @@ static void drum_changed(uint32_t id, double normalized) {
 
     ensure_laid_out();
     haken_message_clear(&m);
+    mend_peaks(&m);
     control_messages(&m, id, normalized);
     haken_midi_send(&m);
 }
@@ -761,6 +790,12 @@ static void drum_read_back(const tHakenPreset * p) {
     double ratio = p->macro[MACRO_TUNE] * TUNE_SPAN;
     double sweep = (p->macro[MACRO_SWEEP] * SWEEP_MAX) + 1.0;
     double rate  = p->macro[MACRO_STRIKE_RATE] * STRIKE_RATE_MAX_HZ;
+
+    gPeaksLeft = false;
+
+    for (uint32_t id = Q_PEAK_B1; id <= Q_PEAK_A3; id++) {
+        gPeaksLeft |= (id < p->biqSin.length) && (p->biqSin.bytes[id] != Q_NEUTRAL_PEAK);
+    }
 
     if (ratio > 0.0) {
         panel_set_value(kDrumTune, tp_clamp01(0.5 + ((12.0 * log2(ratio)) / (2.0 * TUNE_SEMITONES))));

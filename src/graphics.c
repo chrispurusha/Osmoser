@@ -992,7 +992,7 @@ static void on_key(int key, int scancode, int action, int mods) {
         return;
     }
 
-    if (!(mods & GLFW_MOD_SUPER) && haken_editor_key(key, mods, action)) {
+    if ((!(mods & GLFW_MOD_SUPER) || (key == GLFW_KEY_Z)) && haken_editor_key(key, mods, action)) {
         synthlib_request_redraw();
     }
 }
@@ -1006,6 +1006,43 @@ static void on_char(unsigned int codepoint) {
     if (haken_editor_char(codepoint)) {
         synthlib_request_redraw();
     }
+}
+
+// notes §25: OSMOSER_HAND="click x y;drag x y x2 y2;key a;wait 2" - a hand on the panel, a step each half second
+static void hand_if_asked(void) {
+    static const char * next;
+    static double       due;
+    static bool         begun;
+    double              x, y, toX, toY, seconds;
+    char                c;
+
+    if (!begun) {
+        begun = true;
+        next  = getenv("OSMOSER_HAND");
+        due   = glfwGetTime() + 6.0;
+    }
+
+    if ((next == NULL) || (glfwGetTime() < due)) {
+        return;
+    }
+    due  = glfwGetTime() + 0.5;
+
+    if (sscanf(next, "click %lf %lf", &x, &y) == 2) {
+        on_mouse_button((tCoord){x, y}, mouseButtonLeftDown, 0);
+        on_mouse_button((tCoord){x, y}, mouseButtonLeftUp, 0);
+    } else if (sscanf(next, "drag %lf %lf %lf %lf", &x, &y, &toX, &toY) == 4) {
+        on_mouse_button((tCoord){x, y}, mouseButtonLeftDown, 0);
+        on_cursor((tCoord){(x + toX) / 2.0, (y + toY) / 2.0});
+        on_cursor((tCoord){toX, toY});
+        on_mouse_button((tCoord){toX, toY}, mouseButtonLeftUp, 0);
+    } else if (sscanf(next, "key %c", &c) == 1) {
+        (void)haken_editor_char((unsigned int)c);
+    } else if (sscanf(next, "wait %lf", &seconds) == 1) {
+        due += seconds;
+    }
+    next = strchr(next, ';');
+    next = (next != NULL) ? (next + 1) : NULL;
+    synthlib_request_redraw();
 }
 
 static void on_scroll(double dx, double dy) {
@@ -1095,6 +1132,7 @@ void init_graphics(void) {
         .changed = on_control_changed, .text = on_control_text, .unavailable = on_unavailable_press, .envelope = &kEnvValues,
     });
     transfer_init();
+    panel_show(MODE_HAKEN, 1);              // the matrix; CONNECTIONS is the tab before it
 
     if (getenv("OSMOSER_PAGE") != NULL) {   // notes §19: a test aid, "mode,page"
         unsigned mode = 0, page = 0;
@@ -1201,6 +1239,7 @@ void do_graphics_loop(void) {
             screenshot_if_asked();
         }
         glfwWaitEventsTimeout(0.25);   // notes §2
+        hand_if_asked();
 
         if (getenv("OSMOSER_SCREENSHOT") != NULL) {
             synthlib_request_redraw();

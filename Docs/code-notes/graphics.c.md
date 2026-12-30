@@ -232,3 +232,8 @@ second: with nothing connected it tries the port last asked for (the one chosen 
 names), and when the connected port is no longer listed it lets go, which greys the panel. A port can be there before
 the instrument is ready to answer, so until a first configuration arrives it is asked again every `ASK_AGAIN_S`,
 quietly; the pop-up is only for a connection the user asked for, or the one at the start.
+
+## 25. `OSMOSER_HAND`
+
+A hand for tests: `OSMOSER_HAND="click x y;drag x y x2 y2;key a;wait 2"`, in the panel's own units, a step every half
+second from six seconds after the start. With `OSMOSER_SCREENSHOT` it shows what a click leads to, without the pointer.

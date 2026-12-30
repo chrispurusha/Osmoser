@@ -68,4 +68,5 @@ to `todo.md`.
 - DRUM knobs on the Osmose: Decay i, Tone ii, Sweep iii, Spread iv, Noise v, Strike vi and the mod slider; does the Osmose show the names
 - DRUM template from the menu (Instrument > Send Drum Template) and from a touch on the grey DRUM page; switching DRUM / FM / SUBTRACTIVE back and forth
 - Subtractive and FM envelopes: do their W-triggered single-cycle SGs fire again at note-off as the drum's did (hidden under the gate)?
-
+- CONNECTIONS on the real Osmose (2026-12-30, tested only against a stand-in port): add a connection, each "New: ..." amount by ear, drag a number while a note sounds, MUTE and REMOVE, CHANGE... a part's type; UNDO and REDO after each, with the sound back as it was
+- MATRIX: USED ONLY, COPY / PASTE, OPEN FORMULA; a negative shelf value reads the same after choosing the formula again

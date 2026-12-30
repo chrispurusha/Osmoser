@@ -159,6 +159,7 @@ void haken_matrix_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t v
 void haken_matrix_decimal(tHakenMessage * m, uint8_t row, uint8_t column, uint16_t digits);   // .0001 .. .9999
 void haken_matrix_mute(tHakenMessage * m, uint8_t row, uint8_t column, bool muted);
 void haken_formula(tHakenMessage * m, uint8_t formula, const tHakenPoke * overrides, uint32_t count);
+void haken_formula_fresh(uint8_t values[128]);                                       // a formula as the instrument starts one
 void haken_formula_poke(tHakenMessage * m, uint8_t formula, uint8_t id, uint8_t value);
 uint32_t haken_formula_differences(const uint8_t values[128]);                      // ids away from a fresh formula
 bool haken_formula_as_written(uint8_t formula, const uint8_t reply[128]);           // true too if never written here

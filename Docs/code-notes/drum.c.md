@@ -66,6 +66,11 @@ Measured 2026-12-18 at 262 Hz:
 - **sB (Ring)**, bandwidth widening away from the first mode, so the upper modes die sooner: 0.1 already takes mode
   3 down 24 dB in the first 200 ms; past 0.3 only the fundamental is heard. Ring 100% is sB 0, 0% is 0.3.
 
+**The three spectral peaks** (widths 12-14, amplitudes 15-17) are written at 50, an amplitude of 0, which the Guide gives
+as no contribution. Until 2026-12-30 they were not written at all, so a drum kept what the last sound had there; below
+0 with no width, a mode near the peak's 1 kHz can burst to full level as the sweep passes it. A drum made
+before that is put right the first time one of its controls is moved.
+
 ## 7. Envelopes
 
 Three envelopes - the strike, the sweep and the noise - are dual shape generators (`idSgTyp` 3): SG 1's a and b

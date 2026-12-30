@@ -198,6 +198,16 @@ Next, in order of payoff:
    edit that changes structure - to measure.
 4. The random silence after uploads (todo, first item) - not speed, but in the same layer.
 
+### 9.5 Making the matrix easier (owner, 2026-12-30)
+
+The grid stays as it is. Beside it:
+
+- CONNECTIONS, a page of its own: what goes into each part of the sound and where it goes, in words, with menus in place
+  of codes (code-notes/connections.c.md).
+- What a formula comes to, in words, on every page; ready-made formulas; a copy of a shared one.
+- On MATRIX: only the rows and columns in use, buttons for every key, copy and paste, cells of one formula lit together.
+- Undo and redo.
+
 ## 10. More template editors
 
 The subtractive editor's way - a template Osmoser writes, a panel on its macros and pokes - fits other engines in the

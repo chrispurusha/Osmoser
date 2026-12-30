@@ -37,6 +37,8 @@ extern const uint32_t   kHakenEditorPageCount;
 
 void haken_editor_init(void);
 void haken_editor_tick(void);                            // each loop: follow the instrument, read formulas
+void haken_editor_undo(void);
+void haken_editor_redo(void);
 bool haken_editor_key(int key, int mods, int action);    // GLFW key; true if taken
 bool haken_editor_char(unsigned int codepoint);          // typed text; true if taken
 
