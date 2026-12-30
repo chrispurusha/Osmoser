@@ -70,6 +70,10 @@ commands; it never tags or pushes. It then runs `./do-release-windows` at the sa
 and `./do-release-linux`, which writes `Osmoser-<version>-linux.tar.gz` (x86_64 and aarch64, experimental;
 `OSMOSER_RELEASE_SKIP_LINUX=1` leaves it out).
 
+## Support
+
+If this is useful to you, you can [buy me a coffee](https://www.buymeacoffee.com/chrispurusha).
+
 ## Trademarks
 
 Osmose is a trademark of Expressive E. EaganMatrix, Continuum and Haken are trademarks of Haken Audio. This
