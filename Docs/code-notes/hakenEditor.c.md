@@ -118,3 +118,8 @@ tabs, and is forgotten when the sound's own text changes, since that is another 
 
 A formula that had not been read when a step was kept is not put back: undoing "New: ..." empties the cells and leaves the
 formula's new contents in a formula that nothing uses.
+
+## 13. Tooltips
+
+Headings, row labels, buttons, fields and the formula list have them; a cell only when it holds something, since the line under the
+grid names every cell at once. The words: osmoserHelp.c.md.

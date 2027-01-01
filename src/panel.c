@@ -32,6 +32,7 @@
 #include "contextMenu.h"
 #include "buttonPress.h"
 #include "inputState.h"
+#include "tooltip.h"
 
 #define MARGIN_X           (16.0)
 #define TAB_H              (14.0)
@@ -315,6 +316,15 @@ static tRectangle button_rect(const tPlaced * pc) {
     };
 }
 
+static tRectangle control_area(const tPlaced * pc) {   // notes §6, with its label
+    return (tRectangle){{
+                            pc->x, pc->dial.coord.y - 16.0
+                        }, {
+                            CONTROL_W, DIAL_SIZE + 36.0
+                        }
+    };
+}
+
 static void fitted_text(double x, double y, const char * text) {
     double h = LABEL_H;
 
@@ -373,12 +383,39 @@ static const char * page_title(uint32_t i) {
     return gModes[gMode].pages[i].title;
 }
 
+// notes §11: what the thing is, its value, and what it does
+static void tip(tRectangle area, const char * group, const char * name, const char * value, const char * help) {
+    char text[480];
+
+    if ((help != NULL) && tooltip_wanted(area)) {
+        snprintf(text, sizeof(text), "%s%s%s%s%s\n%s", group, (group[0] != '\0') ? " / " : "", name, (value[0] != '\0') ? ": " : "", value, help);
+        tooltip_at(area, text);
+    }
+}
+
+static void tab_tips(void) {
+    const char * mode = gModes[gMode].title;
+
+    if (gHost.tabHelp == NULL) {
+        return;
+    }
+
+    for (uint32_t m = 0; m < gModeCount; m++) {
+        tip(draw_button_bounds(gModeTabs[m]), "", gModes[m].title, "", gHost.tabHelp(gModes[m].title, NULL));
+    }
+
+    for (uint32_t p = 0; p < gModes[gMode].count; p++) {
+        tip(draw_button_bounds(gTabs[p]), mode, gModes[gMode].pages[p].title, "", gHost.tabHelp(mode, gModes[gMode].pages[p].title));
+    }
+}
+
 // notes §5
 static void draw_tabs(tRectangle area) {
     double x = area.coord.x + MARGIN_X;
 
     draw_tab_row(gModeTabs, gModeCount, mode_title, gMode, (tRgb)RGB_SECTION_PLUGIN, x, area.coord.y);
     draw_tab_row(gTabs, gModes[gMode].count, page_title, gPageOf[gMode], (tRgb)RGB_GREEN_ON, x, area.coord.y + TAB_ROW);
+    tab_tips();
 }
 
 void panel_render(tRectangle area) {
@@ -416,6 +453,7 @@ void panel_render(tRectangle area) {
         tRgb colour = gUnavailable[gMode] ? (tRgb)RGB_PANEL_UNAVAILABLE : gEnvSection[e]->colour;
 
         synthlib_envelope_draw(gEnvRect[e], gEnvSection[e]->envelope, gHost.envelope, colour, hover, (gEnvGrabbed == (int)e) ? gEnvPoint : -1);
+        tip(gEnvRect[e], "", gEnvSection[e]->title, "", "How the envelope moves through a note. Its points drag, and set the dials beside it.");
     }
 
     for (uint32_t i = 0; i < gPlacedCount; i++) {
@@ -440,6 +478,10 @@ void panel_render(tRectangle area) {
             render_dial(mainArea, pc->dial, (uint32_t)step_of(c), (uint32_t)c->steps + 1u, 0, colour);
             set_rgb_colour((tRgb)RGB_WHITE);
             fitted_text(pc->x, pc->dial.coord.y + DIAL_SIZE + 6.0, text);
+        }
+
+        if (gHost.help != NULL) {
+            tip(control_area(pc), pc->section->title, c->label, text, gHost.help(pc->section->title, c->label));
         }
     }
 }

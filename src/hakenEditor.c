@@ -35,6 +35,8 @@
 #include "hakenMidi.h"
 #include "hakenProtocol.h"
 #include "transfer.h"
+#include "osmoserHelp.h"
+#include "tooltip.h"
 #include "synthlibDefs.h"
 #include "synthlibGlobals.h"
 #include "geometry.h"
@@ -922,6 +924,7 @@ static double button(double x, double y, double w, const char * text, tRgb face,
             draw_button_bounds(r), act
         };
     }
+    help_tip(draw_button_bounds(r), text, help_button(text));
     return x + w + (2.0 * DRAW_BUTTON_MARGIN) + 6.0;
 }
 
@@ -1004,6 +1007,18 @@ static void open_long_menu(tRectangle under, const char *const * names, uint32_t
 
 static tRectangle gListRect;
 
+static void formula_tip(tRectangle cell, uint32_t f, bool used, bool has) {
+    char name[16], words[MW_TEXT];
+
+    if (!tooltip_wanted(cell)) {
+        return;
+    }
+    snprintf(name, sizeof(name), "Formula ");
+    formula_name(f, name + strlen(name), sizeof(name) - strlen(name));
+    mw_formula_words(&gWords, (int)f, words, sizeof(words));
+    help_tip(cell, name, (used && (words[0] != '\0')) ? words : (used ? "The matrix uses it." : (has ? "Written, but nothing in the matrix uses it." : "Free.")));
+}
+
 static void draw_formula_list(tRectangle r, bool showSelected) {
     char name[8];
 
@@ -1021,6 +1036,7 @@ static void draw_formula_list(tRectangle r, bool showSelected) {
                                                                                 : kColourChip);
         formula_name(f, name, sizeof(name));
         text_centred(cell, SMALL_H + 1.0, used ? kColourFormula : (has ? kColourText : (tRgb){0.38, 0.38, 0.40}), name);
+        formula_tip(cell, f, used, has);
     }
 }
 
@@ -1256,6 +1272,44 @@ static bool column_used(int c) {
     return false;
 }
 
+static const char * group_help(const tColumnGroup * grp) {
+    if (strcmp(grp->kind, "master") == 0) {
+        return "What is heard, and the effects: convolution, the recirculator and the dry sound.";
+    }
+
+    if (strcmp(grp->kind, "oscfil") == 0) {
+        return help_part(kOscFilType[oscfil_type(grp->index)]);
+    }
+    return help_part((strcmp(grp->kind, "bank") == 0) ? bank_name(grp->index) : kSgShort[gView.matPoke[HAKEN_MAT_POKE_SG_TYPE(grp->index)] & 3]);
+}
+
+static void column_tip(int c) {
+    tRectangle       area = {{gColX[c], gHeadY + 15.0}, {gCellW, HEAD_H - 15.0}};
+    const tMwInput * in   = mw_input(&gWords, c);
+    char             name[96], text[112];
+
+    if (tooltip_wanted(area)) {
+        column_long_name(c, name, sizeof(name));
+        snprintf(text, sizeof(text), "%s%s%s", name, (in->unit[0] != '\0') ? ", " : "", in->unit);
+        help_tip(area, text, help_input(in));
+    }
+}
+
+static void cell_tip(int r, int c, tRectangle cell) {   // notes §13: only where there is something
+    char row[64], col[96], val[16], words[MW_TEXT], text[256];
+    int  v = cell_value(r, c);
+
+    if ((v == 0) || !tooltip_wanted(cell)) {
+        return;
+    }
+    mw_row_name(&gWords, r, row, sizeof(row));
+    column_long_name(c, col, sizeof(col));
+    mw_amount_words(&gWords, r, c, val, sizeof(val));
+    mw_formula_words(&gWords, (v < HAKEN_FORMULAS) ? v : 0, words, sizeof(words));
+    snprintf(text, sizeof(text), "%s %s%s%s%s%s", row, (r <= 12) ? "x " : "", val, (words[0] != '\0') ? " = " : "", words, cell_muted(r, c) ? " (muted)" : "");
+    help_tip(cell, col, text);
+}
+
 static void draw_headings(void) {
     char text[32];
 
@@ -1284,12 +1338,14 @@ static void draw_headings(void) {
             snprintf(text, sizeof(text), "SG%d %s", grp->index, kSgShort[t]);
         }
         text_centred((tRectangle){{x0, gHeadY}, {w, 12.0}}, TEXT_H, kColourHeading, text);
+        help_tip((tRectangle){{x0, gHeadY}, {w, 15.0}}, text, group_help(grp));
         set_rgb_colour((tRgb)RGB_GREY_5);
         render_line(mainArea, (tCoord){x0 + 1.0, gHeadY + 14.0}, (tCoord){x0 + w - 1.0, gHeadY + 14.0}, 1.0);
 
         for (int c = grp->first; c <= grp->last; c++) {
             column_label(c, text, sizeof(text));
             text_centred((tRectangle){{gColX[c], gHeadY + 16.0}, {gCellW, 12.0}}, SMALL_H, (c == gSelCol) ? kColourSelected : (column_used(c) ? kColourText : kColourDim), text);
+            column_tip(c);
         }
     }
 }
@@ -1413,6 +1469,11 @@ static void draw_matrix(tRectangle area) {
         row_label(r, text, sizeof(text));
         text_at(area.coord.x, gRowY[r] + ((gCellH - 9.0) / 2.0), fitted_height(text, SMALL_H + 1.0, ROW_LABEL_W - 4.0), (r == gSelRow) ? kColourSelected : kColourText, text);
 
+        char name[64];
+
+        mw_row_name(&gWords, r, name, sizeof(name));
+        help_tip((tRectangle){{area.coord.x, gRowY[r]}, {ROW_LABEL_W, gCellH}}, name, help_row(r));
+
         for (int c = 0; c < HAKEN_COLUMNS; c++) {
             if (gColX[c] < 0.0) {
                 continue;
@@ -1435,6 +1496,7 @@ static void draw_matrix(tRectangle area) {
                     set_rgb_colour(kColourDim);
                     render_line(mainArea, (tCoord){cell.coord.x + 1.0, cell.coord.y + cell.size.h - 2.0}, (tCoord){cell.coord.x + cell.size.w - 1.0, cell.coord.y + 2.0}, 1.0);
                 }
+                cell_tip(r, c, cell);
             }
         }
     }
@@ -2190,6 +2252,8 @@ static void chip(tRectangle r, const char * text, bool held) {
     text_at(r.coord.x + DRAW_BUTTON_MARGIN + 2.0, r.coord.y + DRAW_BUTTON_MARGIN + ((r.size.h - h) / 2.0), h, (tRgb)RGB_BLACK, text);
 }
 
+static const char *const kBoxName[eBoxes] = {"W", "X", "Y", "Z", "FORMULA", "FORMULA"};
+
 static void draw_field(uint32_t i, double x, double y, double w) {
     const tField * fd  = &kFields[i];
     char           text[48];
@@ -2200,6 +2264,11 @@ static void draw_field(uint32_t i, double x, double y, double w) {
     field_text(fd, text, sizeof(text));
     chip(r, text, gGrabField == (int)i);
     gFieldRect[i] = draw_button_bounds(r);
+
+    char           name[72];
+
+    snprintf(name, sizeof(name), "%s / %s: %s", kBoxName[fd->box], fd->label + strspn(fd->label, " "), text);
+    help_tip((tRectangle){{x, y}, {w, 15.0}}, name, help_field(kBoxName[fd->box], fd->label));
 }
 
 static void uses_of_formula(char * out, size_t size) {
@@ -2275,6 +2344,7 @@ static void draw_formula_page(tRectangle area) {
     draw_button(mainArea, gSecondaryButton, "", gSecondary ? kColourConstant : (tRgb)RGB_GREY_7);
     text_centred(gSecondaryButton, SMALL_H + 1.0, (tRgb)RGB_BLACK, gSecondary ? "Editing SECONDARY" : "Editing PRIMARY");
     gSecondaryButton = draw_button_bounds(gSecondaryButton);
+    help_tip(gSecondaryButton, gSecondary ? "Editing SECONDARY" : "Editing PRIMARY", help_button("Editing PRIMARY"));
     gCopyButton      = (tRectangle){{
                                         area.coord.x + 390.0, top + 20.0
                                     }, {
@@ -2284,6 +2354,7 @@ static void draw_formula_page(tRectangle area) {
     draw_button(mainArea, gCopyButton, "", (tRgb)RGB_GREY_7);
     text_centred(gCopyButton, SMALL_H + 1.0, (tRgb)RGB_BLACK, "Copy formula from...");
     gCopyButton      = draw_button_bounds(gCopyButton);
+    help_tip(gCopyButton, "Copy formula from...", help_button("Copy formula from..."));
     draw_words(area.coord.x + 526.0, top + 22.0, editW - 526.0);
 
     double boxTop = top + 44.0;
@@ -2297,6 +2368,7 @@ static void draw_formula_page(tRectangle area) {
 
         if (b > 0) {
             draw_shelf(b - 1, (tRectangle){{x, y}, {boxW, 70.0}});
+            help_tip((tRectangle){{x, y}, {boxW, 70.0}}, kBoxName[b], help_field(kBoxName[b], "Shelves"));
             y += 84.0;
         }
 

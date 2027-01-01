@@ -60,3 +60,7 @@ A control's id indexes the value table directly, up to `PANEL_MAX_CONTROLS` (256
 controls in a range of its own (`graphics.c.md` §22). `panel_reset_mode()` puts one mode's controls back to their
 initial values; `panel_reset()` does every mode.
 
+## 11. Tooltips
+
+The panel knows no words: it asks the host's `help` by section and label, and `tabHelp` for the tabs, as each is drawn. A tip has
+the section, the label, the value and the words; a control without words has none.

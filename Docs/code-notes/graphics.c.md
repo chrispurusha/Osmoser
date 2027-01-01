@@ -237,3 +237,12 @@ quietly; the pop-up is only for a connection the user asked for, or the one at t
 
 A hand for tests: `OSMOSER_HAND="click x y;drag x y x2 y2;key a;wait 2"`, in the panel's own units, a step every half
 second from six seconds after the start. With `OSMOSER_SCREENSHOT` it shows what a click leads to, without the pointer.
+
+## 26. Tooltips
+
+SynthLib's `tooltip.h`: a frame begins with `tooltip_begin()`, everything drawn offers its words, and the tip is drawn over the
+panel and the menu bar but under menus, alerts and the transfer pop-up. An open menu or an alert covers them all. The loop sleeps
+up to a quarter of a second, less when a tip is due sooner, and draws a frame then and when the pointer comes or goes; a tip
+adds no other drawing. `?` turns them on and off, last of all, so a cell being typed in has every character first.
+
+`OSMOSER_HAND="hover x y"` rests a pretended pointer there, for a picture of a tip.

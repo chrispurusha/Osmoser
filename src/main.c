@@ -25,6 +25,7 @@
 #include "misc.h"
 #include "defs.h"
 #include "prefs.h"
+#include "tooltip.h"
 #include "utilsGraphics.h"
 
 int main(int argc, char ** argv) {
@@ -33,7 +34,8 @@ int main(int argc, char ** argv) {
 
     SYNTHLIB_APP_INIT();
     prefs_init("Osmoser");
-    set_dial_style((prefs_get_int(OSMOSER_PREF_LOOK, (long)eDialStyleShaded) == (long)eDialStyleClassic) ? eDialStyleClassic : eDialStyleShaded);   // appMenuBar.c notes §1
+    set_dial_look(dial_look_from_saved(prefs_get_int(OSMOSER_PREF_LOOK, (long)eDialLookShaded)));   // appMenuBar.c notes §1
+    tooltip_turn(prefs_get_int(OSMOSER_PREF_TIPS, 1) != 0);
     init_graphics();
     setup_main_menu();
     haken_midi_init(wake_graphics);

@@ -79,6 +79,8 @@ typedef struct {
     bool (*text)(uint32_t id, double normalized, char * out, size_t size); // false: the step, or the choice's name
     void (*unavailable)(void);                                             // a control was pressed while the mode is unavailable
     const tEnvValues * envelope;                                           // notes §8: how the envelopes read their dials
+    const char * (*help)(const char * section, const char * label);        // notes §11: a control's words, NULL for none
+    const char * (*tabHelp)(const char * mode, const char * page);         // page NULL: the mode's own tab
 } tPanelHost;
 
 void panel_init(const tPanelMode * modes, uint32_t count, const tPanelHost * host);

@@ -62,6 +62,9 @@
 #include "hakenEditor.h"
 #include "fm.h"
 #include "drum.h"
+#include "osmoserHelp.h"
+#include "prefs.h"
+#include "tooltip.h"
 
 #define MARGIN_X    (16.0)
 #define TITLE_Y     (30.0)
@@ -849,7 +852,7 @@ static void follow_edit_buffer(void) {
 
 static void draw_header(double width) {
     char            status[192];
-    tHakenDevice    d        = haken_midi_device();
+    tHakenDevice    d = haken_midi_device();
 
     set_rgb_colour((tRgb){0.95, 0.95, 0.97});
     render_text(mainArea, (tRectangle){{MARGIN_X, TITLE_Y}, {0.0, 18.0}}, WINDOW_TITLE);
@@ -864,6 +867,8 @@ static void draw_header(double width) {
     }
     set_rgb_colour((tRgb)RGB_GREY_7);
     render_text(mainArea, (tRectangle){{STATUS_X, TITLE_Y + 4.0}, {0.0, TEXT_H}}, status);
+    help_tip((tRectangle){{STATUS_X, TITLE_Y}, {get_text_width(status, TEXT_H, eNoCache), TEXT_H + 8.0}}, NULL,
+             "The port in use, the instrument and the sound it is playing. On a template's tab, also whether that sound has its layout.");
 
     struct timespec ts;
 
@@ -884,6 +889,8 @@ static void draw_header(double width) {
         set_rgb_colour(((most >= 92) || overload) ? (tRgb){1.0, 0.45, 0.35}
                                                               : (tRgb)RGB_GREY_7);
         render_text(mainArea, (tRectangle){{STATUS_X + get_text_width(status, TEXT_H, eNoCache) + 24.0, TITLE_Y + 4.0}, {0.0, TEXT_H}}, dsp);
+        help_tip((tRectangle){{STATUS_X + get_text_width(status, TEXT_H, eNoCache) + 24.0, TITLE_Y}, {get_text_width(dsp, TEXT_H, eNoCache), TEXT_H + 8.0}}, NULL,
+                 "How busy each of the instrument's three processors is. Near 100% it begins to drop voices: fewer voices or fewer parts bring it down.");
     }
     (void)width;
 }
@@ -910,14 +917,53 @@ static void autosend_if_asked(void) {
     }
 }
 
+// Tooltips - notes §26
+static bool   gHoverSet;   // OSMOSER_HAND's pointer, in place of the mouse
+static tCoord gHoverAt;
+static bool   gWasOver;
+static double gDrawnAt;
+
+static bool pointer_over(void) {
+    return gHoverSet || (glfwGetWindowAttrib((GLFWwindow *)synthlib_window(), GLFW_HOVERED) != 0);
+}
+
+static void begin_tooltips(void) {
+    tCoord at = gHoverAt;
+
+    if (!gHoverSet) {
+        synthlib_mouse_coord(&at);
+    }
+    gDrawnAt = now_s();
+    gWasOver = pointer_over();
+    tooltip_begin(gWasOver, at, gDrawnAt);
+}
+
+static bool tooltip_wants_frame(void) {   // one is due, or the pointer has come or gone
+    double due = tooltip_due();
+
+    return ((due >= 0.0) && ((now_s() - gDrawnAt) >= due)) || (tooltip_on() && (pointer_over() != gWasOver));
+}
+
+static double wait_seconds(void) {
+    double due = tooltip_due();
+
+    return ((due >= 0.0) && (due < 0.25)) ? (due + 0.01) : 0.25;
+}
+
 static void render_frame(void) {
     double width  = (double)get_render_width() / gGlobalGuiScale;
     double height = (double)get_render_height() / gGlobalGuiScale;
 
     render_backend_clear((tRgb)RGB_BACKGROUND_GREY);
+    begin_tooltips();
     draw_header(width);
     panel_render((tRectangle){{0.0, TABS_Y}, {width, height - TABS_Y}});
     render_menu_bar(gAppMenuBar, app_menu_bar_rect());
+
+    if (gContextMenu.active || synthlib_popups_modal_active()) {
+        tooltip_cover();
+    }
+    tooltip_draw(width, height, 0.0);
     synthlib_popups_render();
     render_present();
 }
@@ -944,6 +990,10 @@ static void screenshot_if_asked(void) {
 static void on_mouse_button(tCoord coord, tMouseButton button, int mods) {
     set_modifier_state_from_glfw(mods);
 
+    if ((button == mouseButtonLeftDown) || (button == mouseButtonLeftUp)) {
+        tooltip_pressed(button == mouseButtonLeftDown);
+    }
+
     if (button == mouseButtonLeftDown) {
         if (synthlib_popups_dispatch_click(coord, button)) {
             synthlib_request_redraw();
@@ -967,6 +1017,10 @@ static void on_mouse_button(tCoord coord, tMouseButton button, int mods) {
 }
 
 static void on_cursor(tCoord coord) {
+    if (tooltip_on() && !panel_dragging()) {
+        synthlib_request_redraw();
+    }
+
     if (panel_dragging()) {
         panel_drag(coord);
     } else if (gContextMenu.active) {
@@ -1005,10 +1059,13 @@ static void on_char(unsigned int codepoint) {
 
     if (haken_editor_char(codepoint)) {
         synthlib_request_redraw();
+    } else if (tooltip_key(codepoint)) {   // notes §26: last, so a cell being typed in has it first
+        prefs_set_int(OSMOSER_PREF_TIPS, tooltip_on() ? 1 : 0);
+        synthlib_request_redraw();
     }
 }
 
-// notes §25: OSMOSER_HAND="click x y;drag x y x2 y2;key a;wait 2" - a hand on the panel, a step each half second
+// notes §25: OSMOSER_HAND="click x y;drag x y x2 y2;hover x y;key a;wait 2" - a hand on the panel, a step each half second
 static void hand_if_asked(void) {
     static const char * next;
     static double       due;
@@ -1035,8 +1092,13 @@ static void hand_if_asked(void) {
         on_cursor((tCoord){(x + toX) / 2.0, (y + toY) / 2.0});
         on_cursor((tCoord){toX, toY});
         on_mouse_button((tCoord){toX, toY}, mouseButtonLeftUp, 0);
+    } else if (sscanf(next, "hover %lf %lf", &x, &y) == 2) {
+        gHoverSet = true;
+        gHoverAt  = (tCoord){
+            x, y
+        };
     } else if (sscanf(next, "key %c", &c) == 1) {
-        (void)haken_editor_char((unsigned int)c);
+        on_char((unsigned int)c);
     } else if (sscanf(next, "wait %lf", &seconds) == 1) {
         due += seconds;
     }
@@ -1130,6 +1192,7 @@ void init_graphics(void) {
     haken_editor_init();
     panel_init(kModes, sizeof(kModes) / sizeof(kModes[0]), &(const tPanelHost){
         .changed = on_control_changed, .text = on_control_text, .unavailable = on_unavailable_press, .envelope = &kEnvValues,
+        .help    = help_control, .tabHelp = help_tab,
     });
     transfer_init();
     panel_show(MODE_HAKEN, 1);              // the matrix; CONNECTIONS is the tab before it
@@ -1234,11 +1297,11 @@ void do_graphics_loop(void) {
 
         keep_in_touch();
 
-        if (synthlib_consume_redraw()) {
+        if (synthlib_consume_redraw() || tooltip_wants_frame()) {
             render_frame();
             screenshot_if_asked();
         }
-        glfwWaitEventsTimeout(0.25);   // notes §2
+        glfwWaitEventsTimeout(wait_seconds());   // notes §2
         hand_if_asked();
 
         if (getenv("OSMOSER_SCREENSHOT") != NULL) {

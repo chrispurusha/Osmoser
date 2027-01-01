@@ -26,6 +26,7 @@
 #include "buttonPress.h"
 #include "geometry.h"
 #include "inputState.h"
+#include "osmoserHelp.h"
 #include "synthlibDefs.h"
 #include "synthlibGlobals.h"
 #include "utilsGraphics.h"
@@ -133,6 +134,22 @@ static void can_press(tHitKind kind, int row, int column, tRectangle at) {
     }
 }
 
+static const char * button_help(tHitKind kind, const char * text) {
+    switch (kind) {
+        case eHitSource:      return "Where this connection comes from.";
+
+        case eHitDestination: return "Where this connection goes.";
+
+        case eHitAmount:      return "How much gets through: a number, something the hand does, or a formula, shown in red. A number is always there; a formula can move.";
+
+        case eHitAddInput:    return "Connects something more to this input.";
+
+        case eHitAddOutput:   return "Sends this somewhere else as well.";
+
+        default:              return help_button(text);
+    }
+}
+
 static void button(tHitKind kind, int row, int column, double x, double y, double w, const char * text, tRgb face) {
     tRectangle r    = {{x, y}, {w - (2.0 * DRAW_BUTTON_MARGIN), CHIP_H}};
     bool       down = gIsDown && !gDragged && same_hit(&gDown, kind, row, column);
@@ -141,6 +158,7 @@ static void button(tHitKind kind, int row, int column, double x, double y, doubl
     draw_button(mainArea, r, "", down ? synthlib_button_held_colour(face) : face);
     text_at(x + DRAW_BUTTON_MARGIN + ((r.size.w - get_text_width(text, h, eNoCache)) / 2.0), y + DRAW_BUTTON_MARGIN + ((CHIP_H - h) / 2.0), h, (tRgb)RGB_BLACK, text);
     can_press(kind, row, column, draw_button_bounds(r));
+    help_tip(draw_button_bounds(r), text, button_help(kind, text));
 }
 
 // ---- The lines ----------------------------------------------------------------------------------------------------------------
@@ -279,6 +297,7 @@ static void draw_line(const tMatrixSound * s, const tLine * l, double x, double 
             }
             text_at(x + 6.0, y + 3.0, TEXT_H, kHeading, text);
             w = get_text_width(text, TEXT_H, eNoCache);
+            help_tip((tRectangle){{x + 6.0, y}, {w, LINE_H}}, text, (l->kind == eLineInput) ? help_input(mw_input(s, l->column)) : help_row(l->row));
             button((l->kind == eLineInput) ? eHitAddInput : eHitAddOutput, l->row, l->column, x + 6.0 + w + 10.0, y, 40.0, "+ ADD", (tRgb)RGB_GREY_7);
             break;
 
@@ -313,6 +332,31 @@ static void goes_to(const tMatrixSound * s, int block, char * out, size_t size) 
     }
 }
 
+static const char * part_help(int block, const char * name) {   // what is in the brackets, else the part itself
+    static const char *const kWords[] = {
+        "Hiss.",
+        "Sound coming into the instrument, or the delay's taps.",
+        "What is heard: left and right.",
+        "Passes the sound through a short recording of a space or an object.",
+        "The instrument's reverb and echo.",
+        "Passes the sound through a short recording of a space or an object.",
+        "Sound that goes past the effects.",
+        "The sum of all the voices, or more of the delay's taps, to be used again.",
+    };
+    const char *             type     = strchr(name, '(');
+    char                     bare[32];
+
+    if (block >= 13) {
+        return kWords[block - 13];
+    }
+
+    if (type == NULL) {
+        return "A shape generator: an envelope or an LFO for the formulas to read.";
+    }
+    snprintf(bare, sizeof(bare), "%.*s", (int)strcspn(type + 1, ")"), type + 1);
+    return help_part(bare);
+}
+
 static void draw_parts(const tMatrixSound * s, tRectangle area) {
     double h = area.size.h / MW_BLOCKS;
 
@@ -333,6 +377,7 @@ static void draw_parts(const tMatrixSound * s, tRectangle area) {
         mw_block_name(s, b, text, sizeof(text));
         text_in(r.coord.x + 5.0, r.coord.y + ((r.size.h - TEXT_H) / 2.0), LIST_W - w - 16.0, TEXT_H, used ? kText : kDim, text);
         can_press(eHitBlock, b, 0, r);
+        help_tip(r, text, part_help(b, text));
     }
 }
 

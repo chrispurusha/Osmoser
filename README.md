@@ -38,6 +38,8 @@ Developer's Guide*).
 2. Open Osmoser. If it says there is no instrument, choose Instrument > **Find Instrument**.
 3. Pick a tab, and play.
 
+Rest the pointer on a control to read what it does. Controls > **Tooltips**, or the **?** key, turns this on and off.
+
 ## State of it
 
 | | |

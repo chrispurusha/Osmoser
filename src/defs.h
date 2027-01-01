@@ -24,5 +24,6 @@
 #define TARGET_FRAME_BUFF_HEIGHT    (1000)
 #define MENU_BAR_HEIGHT             (24.0)
 #define OSMOSER_PREF_LOOK           "knobStyle"   // 0 Classic, 1 Shaded, as in every Alike
+#define OSMOSER_PREF_TIPS           "tooltips"    // 1, or 0 for none
 
 #endif // __DEFS_H__
