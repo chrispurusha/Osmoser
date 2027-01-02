@@ -43,3 +43,13 @@ after its Row and Column (HakenMidi.h; 121 toggles, which Osmoser avoids so a re
 
 How many of a formula's ids differ from `kFormulaBase` - the formula the instrument reports for one never set. For
 the timing log, and the measure behind sending formulas as differences (design §9.4).
+
+## 7. `haken_program()` (2027-01-01)
+
+A message here is three bytes, and a program change is two: the third is not sent (`message_length()` in the senders).
+
+## 8. A preset's text (2027-01-01)
+
+`i=Cutoff_cutoff ii=... g2=...` on the first line, then `C=` and the category tags, then `A=` and the author.
+`haken_text_with()` changes one of them in its place, or adds it: a knob's at the end of the first line, the others on a
+line of their own.

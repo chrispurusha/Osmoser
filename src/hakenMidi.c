@@ -53,52 +53,62 @@
 #define SEND_PER_LIST       (32)            // messages per packet list, each with its own time stamp
 
 #if defined (_WIN32)
-static HMIDIIN         gSource;
-static HMIDIOUT        gDest;
+static HMIDIIN          gSource;
+static HMIDIOUT         gDest;
 #elif defined (__linux__)
-static snd_seq_t *     gSeqIn;   // notes §18: one sequencer client to read with, one to send with
-static snd_seq_t *     gSeqOut;
-static int             gInPort  = -1;
-static int             gOutPort = -1;
-static snd_seq_addr_t  gSourceAddr;
-static snd_seq_addr_t  gDestAddr;
-static bool            gSource;  // connected from gSourceAddr
-static bool            gDest;    // connected to gDestAddr
+static snd_seq_t *      gSeqIn;  // notes §18: one sequencer client to read with, one to send with
+static snd_seq_t *      gSeqOut;
+static int              gInPort  = -1;
+static int              gOutPort = -1;
+static snd_seq_addr_t   gSourceAddr;
+static snd_seq_addr_t   gDestAddr;
+static bool             gSource; // connected from gSourceAddr
+static bool             gDest;   // connected to gDestAddr
 #else
-static MIDIClientRef   gClient;
-static MIDIPortRef     gInPort;
-static MIDIPortRef     gOutPort;
-static MIDIEndpointRef gSource;
-static MIDIEndpointRef gDest;
+static MIDIClientRef    gClient;
+static MIDIPortRef      gInPort;
+static MIDIPortRef      gOutPort;
+static MIDIEndpointRef  gSource;
+static MIDIEndpointRef  gDest;
 #endif
-static void            (*gWake)(void);
+static void             (*gWake)(void);
 
-static pthread_mutex_t gLock    = PTHREAD_MUTEX_INITIALIZER;
-static tHakenDevice    gDevice;
-static tHakenPreset    gPreset;    // under gLock
+static pthread_mutex_t  gLock    = PTHREAD_MUTEX_INITIALIZER;
+static tHakenDevice     gDevice;
+static tHakenPreset     gPreset;   // under gLock
 
 // receive-thread state for the preset being read
-static tHakenPreset    gReading;
-static bool            gInMatrix;
-static bool            gConfigOpen;      // notes §16: a configuration reply has begun (MatOp 126)
-static uint8_t         gRow, gCol;
-static uint8_t         gLowBits;
-static bool            gLowIsExtended;   // cc97 (m49..m90) rather than cc86
-static uint8_t         gFormSel;
-static uint8_t         gDecHi, gDecLo;   // notes §13: the digits for the next MatVal 49
-static _Atomic bool    gPresetChanged;
-static uint8_t         gDown[16][128];   // notes §20: the keys that are down
-static uint32_t        gDownCount;
-static bool            gPedalDown;
-static _Atomic bool    gBusy;
-static _Atomic double  gQuietFrom;
+static tHakenPreset     gReading;
+static bool             gInMatrix;
+static bool             gConfigOpen;     // notes §16: a configuration reply has begun (MatOp 126)
+static uint8_t          gRow, gCol;
+static uint8_t          gLowBits;
+static bool             gLowIsExtended;  // cc97 (m49..m90) rather than cc86
+static uint8_t          gFormSel;
+static uint8_t          gDecHi, gDecLo;  // notes §13: the digits for the next MatVal 49
+static _Atomic bool     gPresetChanged;
+static uint8_t          gDown[16][128];  // notes §20: the keys that are down
+static uint32_t         gDownCount;
+static bool             gPedalDown;
+static _Atomic bool     gBusy;
+static _Atomic double   gQuietFrom;
+
+// notes §22: the preset lists; gListing and gItem are the receive thread's
+static tHakenListed     gUser[HAKEN_LIST_USER];      // under gLock
+static tHakenListed     gSystem[HAKEN_LIST_SYSTEM];
+static uint32_t         gUserCount, gSystemCount;
+static _Atomic int      gListing;                    // 0 no, 1 the user's, 2 the instrument's own
+static _Atomic uint32_t gListSerial;
+static tHakenListed     gItem;
+static double           gFloat;                      // notes §23, under gLock
+static double           gFloatAt = -1.0e9;
 
 // receive-thread state, touched only by read_proc
-static int             gStream = -1;
-static uint8_t         gStreamBytes[STREAM_MAX];
-static uint32_t        gStreamLength;
-static uint8_t         gVersHi;
-static bool            gHaveVersHi;
+static int              gStream  = -1;
+static uint8_t          gStreamBytes[STREAM_MAX];
+static uint32_t         gStreamLength;
+static uint8_t          gVersHi;
+static bool             gHaveVersHi;
 
 static double seconds_now(void) {
     struct timespec ts;
@@ -152,11 +162,144 @@ static void keep_bytes(tHakenBytes * into) {
     memcpy(into->bytes, gStreamBytes, into->length);
 }
 
+// notes §23: 32 bits of IEEE float, six to a byte from the lowest
+static void keep_float(void) {
+    uint64_t bits = 0;
+    uint32_t word;
+    float    value;
+
+    if (gStreamLength < 6) {
+        return;
+    }
+
+    for (uint32_t i = 0; i < 6; i++) {
+        bits |= (uint64_t)(gStreamBytes[i] & 63) << (6 * i);
+    }
+
+    word     = (uint32_t)bits;
+    memcpy(&value, &word, sizeof(value));
+    pthread_mutex_lock(&gLock);
+    gFloat   = (value == value) ? (double)value : 0.0;
+    gFloatAt = seconds_now();
+    pthread_mutex_unlock(&gLock);
+}
+
+// notes §22: a listed preset's name or its text, of which only "C=" is kept
+static void keep_listed(void) {
+    char     text[STREAM_MAX + 1];
+    uint32_t n = 0;
+
+    for (uint32_t i = 0; i < gStreamLength; i++) {
+        if (gStreamBytes[i] != 0) {
+            text[n++] = (char)gStreamBytes[i];
+        }
+    }
+
+    text[n] = '\0';
+
+    if (gStream == kHakenStreamName) {
+        gItem = (tHakenListed){
+            0
+        };
+        snprintf(gItem.name, sizeof(gItem.name), "%s", text);
+    } else if (gStream == kHakenStreamText) {
+        haken_text_field(text, "C=", gItem.tags, sizeof(gItem.tags));
+    }
+}
+
+static void list_item_done(uint8_t program) {
+    bool system = atomic_load(&gListing) == 2;
+    bool again  = false;          // one preset comes under each of its categories
+
+    gItem.program = program;
+    pthread_mutex_lock(&gLock);
+
+    if (!system && (program < HAKEN_LIST_USER)) {
+        gUser[program] = gItem;
+        gUserCount     = (program >= gUserCount) ? (program + 1u) : gUserCount;
+    } else if (system) {
+        for (uint32_t i = 0; (i < gSystemCount) && !again; i++) {
+            again = strcmp(gSystem[i].name, gItem.name) == 0;
+        }
+
+        if (!again && (gSystemCount < HAKEN_LIST_SYSTEM)) {
+            gSystem[gSystemCount++] = gItem;
+        }
+    }
+    pthread_mutex_unlock(&gLock);
+    atomic_fetch_add(&gListSerial, 1);
+}
+
+static void list_task(uint8_t task) {
+    if ((task == kHakenTaskUserBegin) || (task == kHakenTaskSysBegin)) {
+        pthread_mutex_lock(&gLock);
+
+        if (task == kHakenTaskUserBegin) {
+            gUserCount = 0;
+        } else {
+            gSystemCount = 0;
+        }
+        pthread_mutex_unlock(&gLock);
+        atomic_store(&gListing, (task == kHakenTaskUserBegin) ? 1 : 2);
+    } else if ((task == kHakenTaskUserEnd) || (task == kHakenTaskSysEnd)) {
+        atomic_store(&gListing, 0);
+        atomic_fetch_add(&gListSerial, 1);
+    }
+}
+
+// notes §21: what may also come by itself goes straight into the edit buffer we show
+static tHakenBytes * bytes_of_stream(tHakenPreset * p) {
+    switch (gStream) {
+        case kHakenStreamGraph:
+        case kHakenStreamGraph + 1:
+        case kHakenStreamGraph + 2:
+            return &p->graph[gStream - kHakenStreamGraph];
+
+        case kHakenStreamKinetic:
+            return &p->kinetic;
+
+        case kHakenStreamBiqSin:
+            return &p->biqSin;
+
+        case kHakenStreamConv:
+            return &p->conv;
+
+        default:
+            return NULL;
+    }
+}
+
+static void keep_live_bytes(void) {
+    if (bytes_of_stream(&gPreset) != NULL) {
+        pthread_mutex_lock(&gLock);
+        keep_bytes(bytes_of_stream(&gPreset));
+        gPreset.liveSerial++;
+        pthread_mutex_unlock(&gLock);
+    }
+}
+
 // notes §13: what the configuration reply carries besides the matrix and Mat_Poke
 static void keep_stream(void) {
+    if (gStream == kHakenStreamFloat) {
+        keep_float();
+        return;
+    }
+
+    if (atomic_load(&gListing) != 0) {
+        keep_listed();
+        return;
+    }
+    keep_live_bytes();
+
     switch (gStream) {
         case kHakenStreamText:
         {
+            // notes §21: the first of a reply; what it leaves out is not the sound before's
+            memset(gReading.graph, 0, sizeof(gReading.graph));
+            memset(&gReading.kinetic, 0, sizeof(gReading.kinetic));
+            memset(&gReading.biqSin, 0, sizeof(gReading.biqSin));
+            memset(&gReading.conv, 0, sizeof(gReading.conv));
+
             uint32_t o = 0;
 
             for (uint32_t i = 0; (i < gStreamLength) && ((o + 1) < sizeof(gReading.conText)); i++) {
@@ -244,10 +387,12 @@ static void end_stream(void) {
         }
 
         name[o]                = '\0';
+        memcpy(gReading.name, name, sizeof(gReading.name));
         pthread_mutex_lock(&gLock);
         snprintf(gDevice.presetName, sizeof(gDevice.presetName), "%s", name);
         // notes §4: the Name stream ends a configuration reply
         gReading.serial        = gPreset.serial + 1;
+        gReading.liveSerial    = gPreset.liveSerial;
         memcpy(gReading.formula, gPreset.formula, sizeof(gReading.formula));
         memset(gReading.formulaRead, 0, sizeof(gReading.formulaRead));
         gReading.formulaSerial = gPreset.formulaSerial;
@@ -266,6 +411,7 @@ static void matrix_cc(uint8_t cc, uint8_t value) {
         } else if (value == kHakenMatStart) {
             gInMatrix   = true;
             gConfigOpen = true;
+            atomic_store(&gListing, 0);   // a list whose end was lost
             note_activity();
             memset(gReading.matrix, 0, sizeof(gReading.matrix));
             memset(gReading.matDec, 0, sizeof(gReading.matDec));
@@ -294,6 +440,14 @@ static void matrix_cc(uint8_t cc, uint8_t value) {
 static void ch16_cc(uint8_t cc, uint8_t value) {
     matrix_cc(cc, value);
 
+    if (cc == kHakenCcBankH) {
+        gItem.bankH = value;
+    } else if (cc == kHakenCcBankL) {
+        gItem.bankL = value;
+    } else if (cc == kHakenCcTask) {
+        list_task(value);
+    }
+
     if (cc == kHakenCcStream) {
         end_stream();
 
@@ -315,6 +469,10 @@ static void ch16_cc(uint8_t cc, uint8_t value) {
         if ((value >> 5) < 4) {
             gDevice.dspUsage[value >> 5] = (uint8_t)((value & 31) * 4);
         }
+    } else if (cc == kHakenCcGrid) {
+        gReading.grid = value;
+        gPreset.grid  = value;
+        gPreset.liveSerial++;
     } else if (cc == kHakenCcCvcHi) {
         snprintf(gDevice.hardware, sizeof(gDevice.hardware), "%s", hardware_name(value >> 2));
     }
@@ -357,6 +515,14 @@ static void ch1_cc(uint8_t cc, uint8_t value) {
         gReading.macro[macro] = (macro <= 6) ? (word / (double)(127 << 7)) : ((word - 0x2000) / (double)0x2000);
     }
     gReading.ch1[cc] = value;
+    pthread_mutex_lock(&gLock);   // notes §21
+    gPreset.ch1[cc]  = value;
+
+    if (macro > 0) {
+        gPreset.macro[macro] = gReading.macro[macro];
+    }
+    gPreset.liveSerial++;
+    pthread_mutex_unlock(&gLock);
 
     if (cc == CC_SUSTAIN) {
         gPedalDown = value > 0;
@@ -405,6 +571,10 @@ static void message(const uint8_t * m, uint32_t length) {
 
     if ((channel == kHakenCh16) && (status == 0xB0) && (length == 3)) {
         ch16_cc(m[1], m[2]);
+    }
+
+    if ((channel == kHakenCh16) && (status == 0xC0) && (atomic_load(&gListing) != 0)) {
+        list_item_done(m[1]);
     }
 }
 
@@ -918,7 +1088,7 @@ static void * sender(void * unused) {
             snd_seq_ev_clear(&ev);
             snd_midi_event_reset_encode(encoder);
 
-            if (  gDest && (snd_midi_event_encode(encoder, gQueue[gQueueHead].bytes, 3, &ev) == 3)
+            if (  gDest && (snd_midi_event_encode(encoder, gQueue[gQueueHead].bytes, message_length(gQueue[gQueueHead].bytes[0]), &ev) > 0)
                && (ev.type != SND_SEQ_EVENT_NONE)) {
                 snd_seq_ev_set_source(&ev, gOutPort);
                 snd_seq_ev_set_subs(&ev);
@@ -1390,7 +1560,7 @@ bool haken_midi_send(const tHakenMessage * m) {
         MIDIPacket *     packet = MIDIPacketListInit(list);
 
         for (uint32_t k = 0; (k < SEND_PER_LIST) && (sent < m->length) && (packet != NULL); k++) {
-            packet       = MIDIPacketListAdd(list, sizeof(buffer), packet, gNextSendAt, 3, &m->bytes[sent]);
+            packet       = MIDIPacketListAdd(list, sizeof(buffer), packet, gNextSendAt, message_length(m->bytes[sent]), &m->bytes[sent]);
             sent        += 3;
             gNextSendAt += gap;
         }
@@ -1490,6 +1660,51 @@ void haken_midi_request_config(void) {
     haken_message_clear(&m);
     haken_cc(&m, kHakenCh16, kHakenCcTask, kHakenTaskConfig);
     haken_midi_send(&m);
+}
+
+// notes §21
+void haken_midi_request_properties(void) {
+    tHakenMessage m;
+
+    haken_message_clear(&m);
+    haken_cc(&m, kHakenCh16, kHakenCcMatOp, kHakenMatSendArrays);
+    haken_midi_send(&m);
+}
+
+// notes §22
+void haken_midi_request_list(bool system) {
+    tHakenMessage m;
+
+    haken_message_clear(&m);
+    haken_cc(&m, kHakenCh16, kHakenCcTask, system ? kHakenTaskSysNames : kHakenTaskUserNames);
+    haken_midi_send(&m);
+}
+
+uint32_t haken_midi_list(bool system, tHakenListed * out, uint32_t max) {
+    uint32_t count;
+
+    pthread_mutex_lock(&gLock);
+    count = system ? gSystemCount : gUserCount;
+    count = (count < max) ? count : max;
+    memcpy(out, system ? gSystem : gUser, count * sizeof(*out));
+    pthread_mutex_unlock(&gLock);
+    return count;
+}
+
+uint32_t haken_midi_list_serial(void) {
+    return atomic_load(&gListSerial);
+}
+
+bool haken_midi_listing(void) {
+    return atomic_load(&gListing) != 0;
+}
+
+bool haken_midi_watched(double * value, double * age) {
+    pthread_mutex_lock(&gLock);
+    *value = gFloat;
+    *age   = seconds_now() - gFloatAt;
+    pthread_mutex_unlock(&gLock);
+    return *age < 1.0;
 }
 
 void haken_midi_preset(tHakenPreset * out) {

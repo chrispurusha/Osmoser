@@ -45,6 +45,7 @@ typedef struct {
     uint8_t      formula[HAKEN_FORMULAS][128];
     bool         known[HAKEN_FORMULAS];               // that formula has been read
     uint8_t      selected[2][6];                      // what columns 3 to 8 of Bank A and B are, for BiqBank and SineBank
+    uint8_t      kinetic[2][4];                       // what columns 5 to 8 of Bank A and B are, for Kinetic
     const char * macro[7];                            // 1 to 6: the sound's own names, or NULL
 } tMatrixSound;
 

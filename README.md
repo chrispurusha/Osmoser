@@ -25,7 +25,7 @@ Four tabs, each its own way into the sound engine:
 | **SUBTRACTIVE** | An analogue-style synthesizer: oscillators, mixer, filter, envelopes, modulation and effects in the familiar order |
 | **FM** | Four operators and eight algorithms |
 | **DRUM** | A struck, 16-mode resonator |
-| **HAKEN** | The EaganMatrix itself: the matrix and the formula editor work live. In progress |
+| **HAKEN** | The EaganMatrix itself, edited live: connections in words, the matrix, formulas, master effects, convolver, tuning and pedals, MIDI, banks, graphs and presets |
 
 The first three each write their own layout into the instrument's edit buffer, replacing the sound being edited there. The HAKEN tab edits the sound that is loaded.
 
@@ -48,7 +48,7 @@ Rest the pointer on a control to read what it does. Controls > **Tooltips**, or 
 | Other EaganMatrix instruments | They share the protocol, but have not been tried here |
 | Windows | Light testing: connecting and reading the preset work, sending a template needs more checking |
 | Linux | Not yet tried with a real instrument |
-| The HAKEN tab | A CONNECTIONS page says the matrix in words, with Undo and Redo. Bank properties, graphs and the preset library are still to come |
+| The HAKEN tab | Every page is built, with Undo and Redo, and sounds can be saved to a file. The newest pages (MASTER to PRESETS) have not yet been tried on an instrument |
 
 The plan is in [Docs/design.md](Docs/design.md), and what is next in [Docs/todo.md](Docs/todo.md). A report helps, that something works as much as that it does not:
 please [open an issue](https://github.com/chrispurusha/Osmoser/issues/new) with your instrument, its firmware and your system.

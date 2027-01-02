@@ -70,3 +70,11 @@ to `todo.md`.
 - Subtractive and FM envelopes: do their W-triggered single-cycle SGs fire again at note-off as the drum's did (hidden under the gate)?
 - CONNECTIONS on the real Osmose (2026-12-30, tested only against a stand-in port): add a connection, each "New: ..." amount by ear, drag a number while a note sounds, MUTE and REMOVE, CHANGE... a part's type; UNDO and REDO after each, with the sound back as it was
 - MATRIX: USED ONLY, COPY / PASTE, OPEN FORMULA; a negative shelf value reads the same after choosing the formula again
+- HAKEN control pages on the real Osmose (2027-01-01, tested only against a stand-in port): each dial of MASTER, CONVOLVER, PLAYING and MIDI by ear; a knob turned on the Osmose moves the one on PLAYING; UNDO after each
+- BANKS: a BiqBank and a SineBank, each setting by ear against its number (the 0-100 scale is worked out from a default sound, hakenPages notes §4; above all a peak's level, none at half way); Kinetic; Additive's column order (matrixWords notes §7)
+- GRAPHS: draw on the main graph with a BiqGraph sounding; the offsets through the matrix
+- PRESETS: both lists are read and complete; LOAD of a user and a factory preset changes the sound (an earlier test found a program change did not); name, knob names and categories appear on the Osmose
+- PRESETS: STORE HERE... into an empty user slot, then the sound back after a power cycle - writes to the instrument: ask the owner first
+- FORMULAS: WATCH while playing, for a pitch, a depth and a shape formula
+- File > Save Sound As... then Open Sound... over another preset: the sound is the same by ear
+- MATRIX: drag a cell, and with Alt; the recirculator column menus

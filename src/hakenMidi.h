@@ -75,12 +75,25 @@ typedef struct {
     uint8_t     thumb[HAKEN_FORMULAS + 4][3];          // notes §13: s_Thumbnail by formula: lowest macro, SG/op, dimming
     bool        thumbKnown[HAKEN_FORMULAS + 4];
     uint8_t     matPoke[128];                          // s_Mat_Poke values by id
+    uint8_t     grid;                                  // channel 16's tuning
+    char        name[HAKEN_NAME_MAX];
+    uint32_t    liveSerial;                            // notes §21: goes up with each channel 1 control, grid or property stream
     double      macro[HAKEN_MACROS];                   // as the instrument holds them: i..vi 0..1, m7.. -1..1
     uint8_t     ch1[128];                              // channel 1 controllers (Pre, Post, ReciMix, ...)
     uint8_t     formula[HAKEN_FORMULAS][128];          // s_Form_Poke values by formula and id
     bool        formulaRead[HAKEN_FORMULAS];
     uint32_t    formulaSerial;                         // goes up each time a formula reply completes
 } tHakenPreset;
+
+// notes §22: one preset of the instrument's lists
+#define HAKEN_LIST_USER      (128)
+#define HAKEN_LIST_SYSTEM    (2048)
+
+typedef struct {
+    char    name[34];
+    char    tags[62];          // its category tags, "CL_PA_BG"
+    uint8_t bankH, bankL, program;
+} tHakenListed;
 
 void haken_midi_init(void ( *wake )(void));
 bool haken_midi_connect(const char * portName);           // NULL: the first port named haken, EaganMatrix or Continuum
@@ -100,6 +113,12 @@ tHakenDevice haken_midi_device(void);
 double haken_midi_silent_seconds(void); // notes §20: since the last key came up, 0 while one is down
 void haken_midi_preset(tHakenPreset * out);
 void haken_midi_request_formula(uint8_t formula);
+void haken_midi_request_properties(void);                 // the graphs and bank properties: notes §21
+void haken_midi_request_list(bool system);                // notes §22
+uint32_t haken_midi_list(bool system, tHakenListed * out, uint32_t max);
+uint32_t haken_midi_list_serial(void);                    // goes up as names arrive and when a list ends
+bool haken_midi_listing(void);
+bool haken_midi_watched(double * value, double * age);    // notes §23: the last s_Float, and how long ago
 
 #ifdef __cplusplus
 }

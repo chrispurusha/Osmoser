@@ -19,6 +19,7 @@
 // Notes: Docs/code-notes/hakenProtocol.c.md - "// notes §k" refers there.
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "hakenProtocol.h"
@@ -65,6 +66,11 @@ void haken_cc(tHakenMessage * m, uint8_t channel, uint8_t cc, uint8_t value) {
     put(m, (uint8_t)(0xB0 | (channel & 0x0F)), cc, value);
 }
 
+// notes §7: two bytes and one that is not sent
+void haken_program(tHakenMessage * m, uint8_t channel, uint8_t program) {
+    put(m, (uint8_t)(0xC0 | (channel & 0x0F)), program, 0);
+}
+
 // Two stream bytes ride on one channel 16 poly pressure message
 void haken_stream_pair(tHakenMessage * m, uint8_t a, uint8_t b) {
     put(m, 0xA0 | kHakenCh16, a, b);
@@ -89,6 +95,61 @@ void haken_text_stream(tHakenMessage * m, uint8_t stream, const char * text) {
     }
 
     haken_cc(m, kHakenCh16, kHakenCcStream, kHakenStreamEnd);
+}
+
+// notes §8
+static const char * field_at(const char * text, const char * key) {
+    const char * at = text;
+
+    while ((at = strstr(at, key)) != NULL) {
+        if ((at == text) || (at[-1] == ' ') || (at[-1] == '\n')) {
+            return at;
+        }
+        at++;
+    }
+    return NULL;
+}
+
+static size_t field_length(const char * at, const char * key) {   // the value's: a name ends at a space, the author at the line
+    return strcspn(at + strlen(key), (strcmp(key, "A=") == 0) ? "\n" : " \n");
+}
+
+bool haken_text_field(const char * text, const char * key, char * out, size_t size) {
+    const char * at = field_at(text, key);
+    size_t       n;
+
+    out[0] = '\0';
+
+    if ((at == NULL) || (size == 0)) {
+        return false;
+    }
+    n      = field_length(at, key);
+    n      = (n < size) ? n : (size - 1);
+    memcpy(out, at + strlen(key), n);
+    out[n] = '\0';
+    return true;
+}
+
+// notes §8: where it stands if it is there, else at the end of the names, or on a line of its own for C= and A=
+void haken_text_with(const char * text, const char * key, const char * value, char * out, size_t size) {
+    bool         line = (strcmp(key, "C=") == 0) || (strcmp(key, "A=") == 0);
+    const char * at   = field_at(text, key);
+    size_t       before, after;
+
+    if (at != NULL) {
+        before = (size_t)(at - text);
+        after  = before + strlen(key) + field_length(at, key);
+    } else {
+        before = line ? strlen(text) : strcspn(text, "\n");
+        after  = before;
+    }
+
+    if (value[0] == '\0') {                // gone, with the space or line before it
+        before -= ((at != NULL) && (before > 0)) ? 1 : 0;
+        snprintf(out, size, "%.*s%s", (int)before, text, text + after);
+        return;
+    }
+    snprintf(out, size, "%.*s%s%s%s%s", (int)before, text, ((at != NULL) || (before == 0)) ? "" : (line ? "\n" : " "), key, value, text + after);
 }
 
 void haken_matrix_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t value) {

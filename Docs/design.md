@@ -240,3 +240,9 @@ See `code-notes/drum.c.md`.
 Every template editor is a `tTemplate` (`template.h`) that `graphics.c` sends, recognises and checks the same way,
 and builds from the shared parts in `templateParts.c` (`code-notes/graphics.c.md` §22). A new one is a file like
 `fm.c`, a mode, and a row in `kTemplates[]`.
+
+### 9.6 Built (2027-01-01)
+
+The pages, in order: CONNECTIONS, MATRIX, FORMULAS, MASTER, CONVOLVER, PLAYING, MIDI, BANKS, GRAPHS, PRESETS. All share one
+view of the sound, one way to change it and one undo (`hakenShared.h`, `hakenEditor.c` notes §14). A sound can also be saved
+to a file of Osmoser's own. What is left is in `todo.md`, and what needs the instrument in `to-test.md`.

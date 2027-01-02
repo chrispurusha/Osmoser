@@ -34,21 +34,12 @@ built-but-unchecked work in `to-test.md`.
 
 ## HAKEN mode (design §9)
 
-- GLOBAL page: C1 (macros i-vi, pedals and ranges, audio in, polyphony, priority, mono, octave, rounding, tuning) on the panel's dials and lists
-- GLOBAL page: C2 (Pre, Post, compressor / master tanh, recirculator type, dials and mix, convolution, tilt EQ) and C3 (CVC, MPE I/O, routing, split, touch area)
-- MATRIX: column names per bank type (BiqBank sF qF ..., WaveBank, delays' In D T1-T4 Hold) and per Osc/Filter type, from the User's Guide chapter 6
-- MATRIX: bank column modes (ColModeA1/A2, B1/B2), BankParam (WaveBank wave, biq deflate), BqExt, SSet, TimeSel, AliasDelay in the heading menus
-- MATRIX: drag a cell's value onto another cell (the Guide's matBegPos / matSelPos), and copy / paste a cell
+- Graphs: the pitch-trim points and the 48-note pattern (Continuum only)
+- A column's live value (MatOp 106), beside a formula's
+- Presets: store several sounds at once, and move user slots about
 - MATRIX: the formula list greys only formulas that do not exist - the Thumbnail stream seems to list all 44, so check what it says for an unused one
 - FORMULAS: the blend shelf (HBegBl/HEndBl with TransBl) as a fourth graph; X's Quantize - check whether QuantX is an index into the Quant list or the value
 - FORMULAS: the shelf curves drawn from the instrument's own laws (watch a formula with MatOp 108 across a sweep) rather than an impression
-- Bank properties pages: BiqBank / SineBank and Kinetic (s_BiqSin_Poke, s_Kinet_Poke), as the Guide's property panels
-- Graphs: main and two offset graphs, 48 points each, drawn by dragging; the pitch-trim points; the 48-note pattern
-- Presets: user slots in banks of 16, system presets by category with search, load, store, rename; ConText (macro names, categories, author)
-- A text field widget (preset name, macro names, search) - start from G2Alike's textEdit.c, then SynthLib
-- Live value monitor: a formula's or a column's value (MatOp 106/108, s_Float) beside the formula
-- Undo for HAKEN edits (cell, Mat_Poke and formula pokes are each one old value)
-- Preset list: collect the Name streams between Task 54 and 55 (one per user slot) - the reader now ignores them (hakenMidi notes §16)
 
 ## Comms (both modes, design §9.4)
 

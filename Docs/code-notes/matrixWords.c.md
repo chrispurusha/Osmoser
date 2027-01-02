@@ -43,3 +43,11 @@ leave out the first and last sixth.
 
 What a column is depends on the type of its Osc/Filter, bank or shape generator. Columns 3 to 8 of BiqBank and SineBank
 are chosen one by one (`selected`). A column whose use rests on a choice this does not hold is called by its number.
+
+## 7. Columns that a setting decides (2027-01-01)
+
+ColModeA1/A2 and B1/B2 (Mat_Poke 94 to 97) choose what some columns of Banks A and B are: the graphs' uses in BiqGraph,
+duty offset or even/odd in WaveBank, the spacing and spreads of ModMan and Additive. With "2T" a BiqGraph's width columns
+become decay time and striking place. Kinetic's columns 5 to 8 are named by its own property stream (13 to 16, and 24
+more for Bank B). Additive's eight columns, in order: in, F, sF|qF, B, I'|dF|pA|N, C, I, S (Preset Cookbook); the last
+four are not confirmed on an instrument.

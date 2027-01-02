@@ -58,8 +58,11 @@
 #include "subtractive.h"
 #include "hakenMidi.h"
 #include "alertDialog.h"
+#include "fileBrowser.h"
 #include "transfer.h"
 #include "hakenEditor.h"
+#include "hakenPages.h"
+#include "hakenPresets.h"
 #include "fm.h"
 #include "drum.h"
 #include "osmoserHelp.h"
@@ -616,7 +619,9 @@ static void on_unavailable_press(void) {
 static void on_control_changed(uint32_t id, double normalized) {
     const tTemplate * t = template_of_control(id);
 
-    if (t != NULL) {
+    if (haken_pages_owns(id)) {
+        haken_pages_changed(id, normalized);
+    } else if (t != NULL) {
         t->changed(id, normalized);
     }
 }
@@ -624,6 +629,9 @@ static void on_control_changed(uint32_t id, double normalized) {
 static bool on_control_text(uint32_t id, double normalized, char * out, size_t size) {
     const tTemplate * t = template_of_control(id);
 
+    if (haken_pages_owns(id)) {
+        return haken_pages_text(id, normalized, out, size);
+    }
     return (t != NULL) && t->text(id, normalized, out, size);
 }
 
@@ -1007,7 +1015,7 @@ static void on_mouse_button(tCoord coord, tMouseButton button, int mods) {
         }
     } else if (button == mouseButtonLeftUp) {
         // notes §6: a menu's choice is made on the release
-        if ((gContextMenu.active || alert_dialog_active()) && !panel_release_opening(coord) && synthlib_popups_dispatch_click(coord, button)) {
+        if ((gContextMenu.active || synthlib_popups_modal_active()) && !panel_release_opening(coord) && synthlib_popups_dispatch_click(coord, button)) {
             synthlib_request_redraw();
             return;
         }
@@ -1021,7 +1029,9 @@ static void on_cursor(tCoord coord) {
         synthlib_request_redraw();
     }
 
-    if (panel_dragging()) {
+    if (handle_file_browser_mouse_move(coord)) {
+        synthlib_request_redraw();
+    } else if (panel_dragging()) {
         panel_drag(coord);
     } else if (gContextMenu.active) {
         update_context_menu_hover();
@@ -1046,7 +1056,7 @@ static void on_key(int key, int scancode, int action, int mods) {
         return;
     }
 
-    if ((!(mods & GLFW_MOD_SUPER) || (key == GLFW_KEY_Z)) && haken_editor_key(key, mods, action)) {
+    if (haken_editor_key(key, mods, action)) {
         synthlib_request_redraw();
     }
 }
@@ -1110,7 +1120,7 @@ static void hand_if_asked(void) {
 static void on_scroll(double dx, double dy) {
     (void)dx;
 
-    if (synthlib_popups_dispatch_scroll(dy)) {
+    if (synthlib_popups_dispatch_scroll(dy) || haken_presets_scroll(dy)) {
         synthlib_request_redraw();
     }
 }

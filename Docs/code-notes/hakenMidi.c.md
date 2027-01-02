@@ -172,3 +172,20 @@ those sent to it included. Keys down, the sustain pedal, a configuration being r
 An All Sound Off lifts every key whichever channel it names: after a layout change the instrument sends it on channels
 1-4 only, then starts a held note again on another channel, and never ends the old one. A key silent for 30 s is taken as
 lost. An instrument that repeated no notes would seem silent always, which is how it was before.
+
+## 21. Live values (2027-01-01)
+
+Channel 1 controls, the grid and the property streams are kept in `gPreset` as they arrive, whether they belong to a
+configuration reply or came because a knob was turned, and `liveSerial` counts them. The ConText stream is the first of a
+reply, so the properties of the sound before are cleared there: a stream left out means it is not used.
+
+## 22. The preset lists (2027-01-01)
+
+Task 32 lists the user's 128 slots between tasks 54 and 55, task 39 the instrument's own between 49 and 40. Each preset is a
+Name stream, a ConText stream, BankH, BankL and a program change, which ends it. An empty slot is called "-". One of the
+instrument's presets may come once under each of its categories; only the first is kept. A matrix dump beginning in the
+middle means the end of the list was lost.
+
+## 23. `s_Float` (2027-01-01)
+
+A 32-bit float, six bits to a byte from the lowest. `haken_midi_watched()` also says how old it is.

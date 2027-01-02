@@ -53,12 +53,12 @@
 #define DRAG_FINE          (0.25)     // with shift held
 #define DOUBLE_CLICK_S     (0.4)
 #define MAX_PLACED         (64)
-#define MAX_PAGES          (8)
+#define MAX_PAGES          (12)
 #define MAX_MODES          (4)
 #define OPENING_SLOP       (4.0)      // notes §4
-#define MENU_MAX           (32)
+#define MENU_MAX           (96)
 #define MENU_CELL_W        (96.0)
-#define MENU_ROWS          (8)
+#define MENU_ROWS          (12)
 #define ENV_COLUMNS        (3)        // notes §8: an envelope's drawing, in control columns
 #define MAX_SECTIONS       (16)
 

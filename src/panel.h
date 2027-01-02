@@ -32,7 +32,7 @@
 extern "C" {
 #endif
 
-#define PANEL_MAX_CONTROLS    (256)   // each template editor has its own range (graphics.c notes §22)
+#define PANEL_MAX_CONTROLS    (768)   // each template editor has its own range (graphics.c notes §22)
 
 typedef enum {
     ePanelDial = 0,

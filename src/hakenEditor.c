@@ -32,6 +32,10 @@
 #include <time.h>
 
 #include "hakenEditor.h"
+#include "hakenShared.h"
+#include "hakenPages.h"
+#include "hakenGraphs.h"
+#include "hakenPresets.h"
 #include "hakenMidi.h"
 #include "hakenProtocol.h"
 #include "transfer.h"
@@ -48,27 +52,24 @@
 #include "connections.h"
 #include "matrixWords.h"
 
-#define PAGE_CONNECTIONS    (0)
-#define PAGE_MATRIX         (1)
-#define PAGE_FORMULAS       (2)
 
-#define TEXT_H              (10.0)
-#define SMALL_H             (8.0)
-#define LIST_W              (58.0)   // the formula list, right of the matrix or the formula
-#define LIST_ROW_H          (12.0)
-#define ROW_LABEL_W         (62.0)
-#define HEAD_H              (30.0)   // the column headings: type, then the column names
-#define CELL_H              (13.0)
-#define GROUP_GAP           (4.0)
-#define READ_TIMEOUT_S      (0.6)    // notes §3: a formula request with no answer
-#define READ_AHEAD          (2)      // notes §3: formula requests out at once
-#define READ_BACK_S         (0.3)    // notes §6: a formula is read again this long after an edit
-#define DOUBLE_CLICK_S      (0.4)
-#define UNDO_STEPS          (64)
-#define BUTTONS_MAX         (12)
-#define BUTTON_H            (12.0)
-#define DRAG_STEP_PX        (4.0)    // a number field moves one step per this many pixels
-#define DECIMAL_DIGITS      (4)
+#define TEXT_H            (10.0)
+#define SMALL_H           (8.0)
+#define LIST_W            (58.0)     // the formula list, right of the matrix or the formula
+#define LIST_ROW_H        (12.0)
+#define ROW_LABEL_W       (62.0)
+#define HEAD_H            (30.0)     // the column headings: type, then the column names
+#define CELL_H            (13.0)
+#define GROUP_GAP         (4.0)
+#define READ_TIMEOUT_S    (0.6)      // notes §3: a formula request with no answer
+#define READ_AHEAD        (2)        // notes §3: formula requests out at once
+#define READ_BACK_S       (0.3)      // notes §6: a formula is read again this long after an edit
+#define DOUBLE_CLICK_S    (0.4)
+#define UNDO_STEPS        (64)
+#define BUTTONS_MAX       (12)
+#define BUTTON_H          (12.0)
+#define DRAG_STEP_PX      (4.0)      // a number field moves one step per this many pixels
+#define DECIMAL_DIGITS    (4)
 
 static const tRgb        kColourGrid     = {0.24, 0.24, 0.26};
 static const tRgb        kColourGridAlt  = {0.27, 0.27, 0.29};
@@ -119,6 +120,7 @@ static const char *const kPhaseOpt[]     = {"Sum of 7", "Ramp up", "Ramp down", 
 static const char *const kJennyOpt[]     = {"Sharp decay", "Smooth decay", "Hann decay", "No decay"};
 static const char *const kLadderOpt[]    = {"Transistor", "Diode"};
 
+static const char *const kReciDial[]     = {"Dial 1", "Dial 2", "Dial 3", "Dial 4", "Dial 5", "Dial 6", "Mix"};
 static const char *const kOp[]           = {"W + X + Y + Z", "W * (X + Y + Z)", "(W + X + Y) * Z", "(W + X) * (Y + Z)", "W * X + Y * Z"};
 static const char *const kMult[]         = {"x 0.001", "x 0.01", "x 0.1", "x 1", "x 10", "x 100", "x 1000", "x 1 (7)"};
 static const char *const kScaleW[]       = {"None", "Macro", "Macro x127", "1 / fingers", "Voice number", "If voice 1", "1 / poly"};
@@ -317,38 +319,37 @@ static bool cell_muted(int r, int c) {
 
 static tMatrixSound gWords;
 
-static void macro_label(const char * key, char * out, size_t size) {   // from the preset's own text: "i=bright_x ii=..."
-    const char * at = gView.conText;
-    size_t       n  = 0;
+const char * he_macro_key(uint32_t macro) {   // notes §14: a preset names v and vi either way
+    static const char *const kKeys[]  = {"i=", "ii=", "iii=", "iv=", "g1=", "g2="};
+    static const char *const kRoman[] = {"v=", "vi="};
+    char                     value[64];
 
-    out[0] = '\0';
-
-    while ((at = strstr(at, key)) != NULL) {
-        if ((at == gView.conText) || (at[-1] == ' ')) {
-            break;
-        }
-        at++;
+    if ((macro >= 5) && haken_text_field(gView.conText, kRoman[macro - 5], value, sizeof(value))) {
+        return kRoman[macro - 5];
     }
-
-    if (at == NULL) {
-        return;
-    }
-    at    += strlen(key);
-
-    if (strcspn(at, "_") < strcspn(at, " ")) {   // the display's short name, then the whole one
-        at += strcspn(at, "_") + 1;
-    }
-
-    for ( ; (*at > ' ') && ((n + 1) < size); at++) {
-        out[n++] = (*at == '_') ? ' ' : *at;
-    }
-
-    out[n] = '\0';
+    return kKeys[macro - 1];
 }
 
+void he_macro_label(uint32_t macro, char * out, size_t size) {   // from the preset's own text: "i=bright_x ii=..."
+    char         value[96];
+    const char * at = value;
+
+    haken_text_field(gView.conText, he_macro_key(macro), value, sizeof(value));
+
+    if (strchr(value, '_') != NULL) {            // the display's short name, then the whole one
+        at = strchr(value, '_') + 1;
+    }
+    snprintf(out, size, "%s", at);
+
+    for (char * c = out; *c != '\0'; c++) {
+        *c = (*c == '_') ? ' ' : *c;
+    }
+}
+
+int he_get(tHakenStore store, uint8_t id);
+
 static const tMatrixSound * in_words(void) {
-    static const char *const kKeys[] = {"i=", "ii=", "iii=", "iv=", "g1=", "g2="};
-    static char              labels[6][16];
+    static char labels[6][16];
 
     memcpy(gWords.cell, gView.matrix, sizeof(gWords.cell));
     memcpy(gWords.digits, gView.matDec, sizeof(gWords.digits));
@@ -360,8 +361,13 @@ static const tMatrixSound * in_words(void) {
     for (uint32_t i = 0; i < 6; i++) {
         gWords.selected[0][i] = ((18 + i) < gView.biqSin.length) ? gView.biqSin.bytes[18 + i] : 0;
         gWords.selected[1][i] = ((42 + i) < gView.biqSin.length) ? gView.biqSin.bytes[42 + i] : 0;
-        macro_label(kKeys[i], labels[i], sizeof(labels[i]));
+        he_macro_label(i + 1, labels[i], sizeof(labels[i]));
         gWords.macro[i + 1]   = labels[i];
+    }
+
+    for (uint32_t i = 0; i < 4; i++) {
+        gWords.kinetic[0][i] = (uint8_t)he_get(eStoreKinetic, (uint8_t)(13 + i));
+        gWords.kinetic[1][i] = (uint8_t)he_get(eStoreKinetic, (uint8_t)(37 + i));
     }
 
     return &gWords;
@@ -490,6 +496,8 @@ static void ask_formulas(void) {
 }
 
 static void undo_forget(void);
+static void follow_live(const tHakenPreset * p, bool whole);
+static bool same_sound_text(const char * a, const char * b);
 
 static bool gDragKept;       // notes §12: this drag has its undo step
 
@@ -500,13 +508,14 @@ static void follow_instrument(void) {
     haken_midi_preset(&p);
 
     if (p.serial != gViewSerial) {
-        if (strcmp(p.conText, gView.conText) != 0) {   // another preset (notes §12)
+        if (!same_sound_text(p.conText, gView.conText)) {   // another preset (notes §12)
             undo_forget();
         }
         gView              = p;
         gViewSerial        = p.serial;
         gViewFormulaSerial = p.formulaSerial;
         gHaveView          = (p.serial > 0);
+        follow_live(&p, true);
         synthlib_request_redraw();
     } else if (p.formulaSerial != gViewFormulaSerial) {
         gViewFormulaSerial = p.formulaSerial;
@@ -521,6 +530,10 @@ static void follow_instrument(void) {
         }
 
         synthlib_request_redraw();
+    }
+
+    if (!panel_dragging()) {
+        follow_live(&p, false);
     }
 
     for (uint32_t f = 1; f < HAKEN_FORMULAS; f++) {   // notes §6
@@ -613,9 +626,14 @@ static void self_test(void) {
     step++;
 }
 
+static void watch_tick(void);
+
 void haken_editor_tick(void) {
     gDragKept = gDragKept && panel_dragging();
     follow_instrument();
+    haken_pages_tick();
+    haken_presets_tick();
+    watch_tick();
 
     if (getenv("OSMOSER_HAKEN_TEST") != NULL) {
         self_test();
@@ -648,13 +666,7 @@ static void send(const tHakenMessage * m) {
 
 // ---- Undo: what the matrix, its settings and the formulas were before each edit (notes §12)
 
-typedef struct {
-    uint8_t  matrix[HAKEN_ROWS][HAKEN_COLUMNS];
-    uint16_t matDec[HAKEN_ROWS][HAKEN_COLUMNS];
-    uint8_t  matPoke[128];
-    uint8_t  formula[HAKEN_FORMULAS][128];
-    bool     formulaRead[HAKEN_FORMULAS];
-} tBefore;
+typedef tHakenSound tBefore;
 
 static tBefore  gUndo[UNDO_STEPS];
 static uint32_t gUndoCount;      // steps that can be undone; what is above them, up to gUndoTop, can be redone
@@ -669,9 +681,17 @@ static void undo_forget(void) {
 static void keep_view(tBefore * b) {
     memcpy(b->matrix, gView.matrix, sizeof(b->matrix));
     memcpy(b->matDec, gView.matDec, sizeof(b->matDec));
-    memcpy(b->matPoke, gView.matPoke, sizeof(b->matPoke));
     memcpy(b->formula, gView.formula, sizeof(b->formula));
     memcpy(b->formulaRead, gView.formulaRead, sizeof(b->formulaRead));
+    memcpy(b->macro, gView.macro, sizeof(b->macro));
+    memcpy(b->conText, gView.conText, sizeof(b->conText));
+    memcpy(b->name, gView.name, sizeof(b->name));
+
+    for (int st = 0; st < eStores; st++) {
+        for (uint8_t id = 0; id < he_store_size((tHakenStore)st); id++) {
+            b->stored[st][id] = (uint8_t)he_get((tHakenStore)st, id);
+        }
+    }
 }
 
 static void before_edit(void) {
@@ -697,15 +717,261 @@ static void one_step_end(void) {
     gTogether--;
 }
 
-static void set_mat_poke(uint8_t id, uint8_t value) {
+// ---- Every setting that is a number with an id, whichever way it is sent (notes §14)
+
+uint8_t he_store_size(tHakenStore store) {
+    static const uint8_t kSize[eStores] = {
+        [eStoreCh1]   = 127, [eStoreGrid]    =  1, [eStoreMacro]   =  7, [eStoreMat] = 126, [eStoreConv] = 29, [eStoreKinetic] = 48, [eStoreBiqSin] = 48,
+        [eStoreGraph] = 48,  [eStoreGraphO1] = 48, [eStoreGraphO2] = 48,
+    };
+
+    return kSize[store];
+}
+
+static tHakenBytes * bytes_of(tHakenStore store) {
+    switch (store) {
+        case eStoreConv:
+            return &gView.conv;
+
+        case eStoreKinetic:
+            return &gView.kinetic;
+
+        case eStoreBiqSin:
+            return &gView.biqSin;
+
+        case eStoreGraph:
+        case eStoreGraphO1:
+        case eStoreGraphO2:
+            return &gView.graph[store - eStoreGraph];
+
+        default:
+            return NULL;
+    }
+}
+
+static uint8_t stream_of(tHakenStore store) {
+    switch (store) {
+        case eStoreConv:
+            return kHakenStreamConvPoke;
+
+        case eStoreKinetic:
+            return kHakenStreamKineticPoke;
+
+        case eStoreBiqSin:
+            return kHakenStreamBiqSinPoke;
+
+        case eStoreMat:
+            return kHakenStreamMat;
+
+        default:
+            return (uint8_t)(kHakenStreamGraphPoke + (store - eStoreGraph));
+    }
+}
+
+// what the instrument starts from, where its reply leaves a stream out for being unused
+static uint8_t unsaid(tHakenStore store, uint8_t id) {
+    static const uint8_t kBiqSin[24] = {0, 0, 0, 0, 50, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 1, 3, 6, 5, 8, 0};
+
+    switch (store) {
+        case eStoreConv:
+            return (uint8_t)(((id >= 8) && (id < 12)) ? 127 : (((id >= 12) && (id < 20)) ? 64 : ((id >= 20) && (id < 28)) ? 127 : 0));
+
+        case eStoreBiqSin:
+            return kBiqSin[id % 24];
+
+        case eStoreGraph:
+            return 96;
+
+        case eStoreGraphO1:
+        case eStoreGraphO2:
+            return 48;
+
+        default:
+            return 0;
+    }
+}
+
+int he_get(tHakenStore store, uint8_t id) {
+    const tHakenBytes * b = bytes_of(store);
+
+    if (id >= he_store_size(store)) {
+        return 0;
+    }
+
+    if (b != NULL) {
+        return (id < b->length) ? b->bytes[id] : unsaid(store, id);
+    }
+
+    switch (store) {
+        case eStoreCh1:
+            return gView.ch1[id];
+
+        case eStoreGrid:
+            return gView.grid;
+
+        case eStoreMacro:
+            return (int)lround(gView.macro[id] * 127.0);
+
+        default:
+            return gView.matPoke[id];
+    }
+}
+
+static void put_in_view(tHakenStore store, uint8_t id, uint8_t value) {
+    tHakenBytes * b = bytes_of(store);
+
+    if (b != NULL) {
+        while (b->length < he_store_size(store)) {
+            b->bytes[b->length] = unsaid(store, (uint8_t)b->length);
+            b->length++;
+        }
+        b->bytes[id] = value;
+    } else if (store == eStoreCh1) {
+        gView.ch1[id] = value;
+    } else if (store == eStoreGrid) {
+        gView.grid = value;
+    } else if (store == eStoreMacro) {
+        gView.macro[id] = value / 127.0;
+    } else {
+        gView.matPoke[id] = value;
+    }
+}
+
+void he_set_many(tHakenStore store, const tHakenPoke * pokes, uint32_t count) {   // one message, one undo step
     tHakenMessage m;
+    uint32_t      changed = 0;
 
+    for (uint32_t i = 0; i < count; i++) {
+        changed += ((pokes[i].id < he_store_size(store)) && (he_get(store, pokes[i].id) != pokes[i].value)) ? 1 : 0;
+    }
+
+    if (changed == 0) {
+        return;
+    }
     before_edit();
-
     haken_message_clear(&m);
-    haken_pokes(&m, kHakenStreamMat, &(tHakenPoke){id, value}, 1);
+
+    if (store >= eStoreMat) {
+        haken_cc(&m, kHakenCh16, kHakenCcStream, stream_of(store));
+    }
+
+    for (uint32_t i = 0; i < count; i++) {
+        uint8_t id = pokes[i].id, value = pokes[i].value;
+
+        if ((id >= he_store_size(store)) || (he_get(store, id) == value)) {
+            continue;
+        }
+
+        if (store == eStoreCh1) {
+            haken_cc(&m, kHakenCh1, id, value);
+        } else if (store == eStoreGrid) {
+            haken_cc(&m, kHakenCh16, kHakenCcGrid, value);
+        } else if (store == eStoreMacro) {
+            haken_macro(&m, id, value / 127.0);
+        } else {
+            haken_stream_pair(&m, id, value);
+        }
+        put_in_view(store, id, value);
+    }
+
     send(&m);
-    gView.matPoke[id] = value;
+    synthlib_request_redraw();
+}
+
+void he_set(tHakenStore store, uint8_t id, uint8_t value) {
+    he_set_many(store, &(tHakenPoke){id, value}, 1);
+}
+
+static void set_mat_poke(uint8_t id, uint8_t value) {
+    he_set(eStoreMat, id, value);
+}
+
+// notes §14: a preset's name and its text, as a stream each
+void he_set_text(bool name, const char * text) {
+    tHakenMessage m;
+    char *        into = name ? gView.name : gView.conText;
+    size_t        size = name ? 33 : 257;   // as many as the instrument takes
+
+    if (strncmp(into, text, size - 1) == 0) {
+        return;
+    }
+    before_edit();
+    snprintf(into, size, "%s", text);
+    haken_message_clear(&m);
+    haken_text_stream(&m, name ? kHakenStreamName : kHakenStreamText, into);
+    send(&m);
+    synthlib_request_redraw();
+}
+
+static bool same_sound_text(const char * a, const char * b) {   // but for what ends it
+    size_t na = strlen(a), nb = strlen(b);
+
+    while ((na > 0) && ((unsigned char)a[na - 1] <= ' ')) {
+        na--;
+    }
+
+    while ((nb > 0) && ((unsigned char)b[nb - 1] <= ' ')) {
+        nb--;
+    }
+    return (na == nb) && (memcmp(a, b, na) == 0);
+}
+
+// a channel 1 control that is a macro, its low bits, or a pedal: not a setting of its own, or not one to undo
+bool he_ch1_is_setting(uint8_t cc) {
+    return ((cc >= 8) && (cc <= 10)) || ((cc >= 18) && (cc <= 28)) || (cc == 65) || ((cc >= 76) && (cc <= 79)) || ((cc >= 83) && (cc <= 96) && (cc != 86));
+}
+
+// notes §15: knobs turned on the instrument, and streams that came by themselves. Only what changed since last seen, so
+// an edit of ours stays; and in the undo steps too, which are not to turn the knob back
+static void follow_live(const tHakenPreset * p, bool whole) {
+    static tHakenPreset seen;
+
+    if (!whole && (p->liveSerial != seen.liveSerial)) {
+        for (uint8_t cc = 0; cc < 127; cc++) {
+            if (p->ch1[cc] != seen.ch1[cc]) {
+                gView.ch1[cc] = p->ch1[cc];
+
+                for (uint32_t u = 0; u < gUndoTop; u++) {
+                    gUndo[u].stored[eStoreCh1][cc] = p->ch1[cc];
+                }
+            }
+        }
+
+        for (uint8_t n = 1; n < HAKEN_MACROS; n++) {
+            if (p->macro[n] != seen.macro[n]) {
+                gView.macro[n] = p->macro[n];
+
+                for (uint32_t u = 0; u < gUndoTop; u++) {
+                    gUndo[u].macro[n] = p->macro[n];
+
+                    if (n < 7) {
+                        gUndo[u].stored[eStoreMacro][n] = (uint8_t)he_get(eStoreMacro, n);
+                    }
+                }
+            }
+        }
+
+        gView.grid = (p->grid != seen.grid) ? p->grid : gView.grid;
+
+        for (int st = eStoreConv; st < eStores; st++) {   // the same field of all three
+            size_t              at  = (size_t)((const uint8_t *)bytes_of((tHakenStore)st) - (const uint8_t *)&gView);
+            const tHakenBytes * now = (const tHakenBytes *)((const uint8_t *)p + at);
+            const tHakenBytes * was = (const tHakenBytes *)((const uint8_t *)&seen + at);
+
+            if (memcmp(now, was, sizeof(*now)) != 0) {
+                *bytes_of((tHakenStore)st) = *now;
+
+                for (uint32_t u = 0; u < gUndoTop; u++) {
+                    for (uint8_t id = 0; id < he_store_size((tHakenStore)st); id++) {
+                        gUndo[u].stored[st][id] = (uint8_t)he_get((tHakenStore)st, id);
+                    }
+                }
+            }
+        }
+
+        synthlib_request_redraw();
+    }
+    seen = *p;
 }
 
 static void set_cell(int r, int c, uint8_t value, uint16_t digits) {
@@ -805,8 +1071,26 @@ static void set_cell_whole(int r, int c, uint8_t cell, uint16_t digits) {   // i
     }
 }
 
+static void set_more_macros(const double * to) {   // m7 to m48
+    tHakenMessage m;
+
+    haken_message_clear(&m);
+
+    for (uint32_t n = 7; n < HAKEN_MACROS; n++) {
+        if (fabs(gView.macro[n] - to[n]) > 0.00006) {
+            haken_macro(&m, n, to[n]);
+            gView.macro[n] = to[n];
+        }
+    }
+
+    if (m.length > 0) {
+        send(&m);
+    }
+}
+
 static void go_to(const tBefore * b) {   // sends what differs
     gTogether++;
+    set_more_macros(b->macro);
 
     for (int r = 0; r < HAKEN_ROWS; r++) {
         for (int c = 0; c < HAKEN_COLUMNS; c++) {
@@ -816,11 +1100,23 @@ static void go_to(const tBefore * b) {   // sends what differs
         }
     }
 
-    for (uint8_t id = 72; id <= 107; id++) {   // the kinds of the parts and of the rows
-        if (gView.matPoke[id] != b->matPoke[id]) {
-            set_mat_poke(id, b->matPoke[id]);
+    for (int st = 0; st < eStores; st++) {
+        tHakenPoke pokes[128];
+        uint32_t   n = 0;
+
+        for (uint8_t id = 0; id < he_store_size((tHakenStore)st); id++) {
+            if (((st != eStoreCh1) || he_ch1_is_setting(id)) && ((st != eStoreMacro) || (id > 0))) {
+                pokes[n++] = (tHakenPoke){
+                    id, b->stored[st][id]
+                };
+            }
         }
+
+        he_set_many((tHakenStore)st, pokes, n);
     }
+
+    he_set_text(false, b->conText);
+    he_set_text(true, b->name);
 
     for (uint8_t f = 1; f < HAKEN_FORMULAS; f++) {
         if (b->formulaRead[f] && gView.formulaRead[f] && (memcmp(gView.formula[f], b->formula[f], 127) != 0)) {
@@ -829,6 +1125,40 @@ static void go_to(const tBefore * b) {   // sends what differs
     }
 
     gTogether--;
+}
+
+void he_sound(tHakenSound * out) {
+    keep_view(out);
+}
+
+bool he_sound_complete(void) {
+    bool taken[HAKEN_FORMULAS];
+
+    if (!gHaveView) {
+        return false;
+    }
+    mw_taken(in_words(), taken);
+
+    for (uint32_t f = 1; f < HAKEN_FORMULAS; f++) {
+        if (taken[f] && !gView.formulaRead[f]) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void he_become(const tHakenSound * to) {
+    one_step_begin();
+
+    for (uint8_t f = 1; f < HAKEN_FORMULAS; f++) {   // first, so that no cell asks for one
+        if (to->formulaRead[f]) {
+            write_formula(f, to->formula[f]);
+        }
+    }
+
+    go_to(to);
+    one_step_end();
 }
 
 static bool can_undo(void) {
@@ -1000,6 +1330,172 @@ static void open_menu(tCoord at, const char *const * names, const uint8_t * valu
 static void open_long_menu(tRectangle under, const char *const * names, uint32_t count, void (*pick)(uint32_t)) {   // whole sentences: fewer, longer columns
     open_menu((tCoord){under.coord.x, under.coord.y + under.size.h}, names, NULL, count, -1, pick);
     open_context_menu((tCoord){under.coord.x, under.coord.y + under.size.h}, gMenuItems, (count + 23) / 24, 0.0);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Lent to the other pages (hakenShared.h)
+
+const tHakenPreset * he_view(void) {
+    return &gView;
+}
+
+bool he_have_view(void) {
+    return gHaveView;
+}
+
+void he_one_step_begin(void) {
+    one_step_begin();
+}
+
+void he_one_step_end(void) {
+    one_step_end();
+}
+
+tRgb he_ink(tHakenInk ink) {
+    const tRgb kInks[] = {kColourText, kColourDim, kColourHeading, kColourSelected, kColourConstant, kColourChip, kColourGrid};
+
+    return kInks[ink];
+}
+
+void he_text(double x, double y, double h, tRgb colour, const char * s) {
+    text_at(x, y, h, colour, s);
+}
+
+void he_text_fitted(double x, double y, double h, double width, tRgb colour, const char * s) {
+    double fh = fitted_height(s, h, width);
+
+    text_at(x, y + ((h - fh) / 2.0), fh, colour, s);
+}
+
+void he_text_centred(tRectangle r, double h, tRgb colour, const char * s) {
+    text_centred(r, h, colour, s);
+}
+
+void he_fill(tRectangle r, tRgb colour) {
+    fill(r, colour);
+}
+
+void he_outline(tRectangle r, tRgb colour, double thickness) {
+    outline(r, colour, thickness);
+}
+
+double he_button(double x, double y, double w, const char * text, bool lit, void (*act)(void)) {
+    return button(x, y, w, text, lit ? (tRgb)RGB_GREEN_ON : (tRgb)RGB_GREY_7, act);
+}
+
+void he_draw_undo(tRectangle area) {
+    draw_undo(area);
+}
+
+bool he_button_press(tCoord at) {
+    return button_press(at);
+}
+
+bool he_button_release(tCoord at) {
+    return button_release(at);
+}
+
+void he_menu(tCoord at, const char *const * names, uint32_t count, int current, void (*pick)(uint32_t)) {
+    open_menu(at, names, NULL, count, current, pick);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Watching a formula's value (notes §16)
+
+#define WATCH_AGAIN_S    (1.0)
+
+static bool     gWatching;
+static uint32_t gWatched;      // the formula asked for, 0: none
+static double   gWatchAsked;
+
+static void watch_stop(void) {
+    tHakenMessage m;
+
+    if (gWatched != 0) {
+        haken_message_clear(&m);
+        haken_cc(&m, kHakenCh16, kHakenCcMatOp, kHakenMatNoFloat);
+        haken_midi_send(&m);
+    }
+    gWatched = 0;
+}
+
+static bool watch_point(int * row, int * column) {   // somewhere the formula is used, and not muted for choice
+    bool found = false;
+
+    for (int r = 0; r < HAKEN_ROWS; r++) {
+        for (int c = 0; c < HAKEN_COLUMNS; c++) {
+            if ((cell_value(r, c) == gFormula) && (!found || !cell_muted(r, c))) {
+                *row    = r;
+                *column = c;
+                found   = true;
+
+                if (!cell_muted(r, c)) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    return found;
+}
+
+static void watch_tick(void) {
+    tHakenMessage m;
+    double        value, age;
+    int           r = 0, c = 0;
+
+    if (!gWatching || !on_screen() || (panel_page() != PAGE_FORMULAS) || transfer_running()) {
+        watch_stop();
+        return;
+    }
+
+    if (panel_dragging() || !gHaveView || (gAskingCount > 0) || (gQueueNext < gQueueCount)) {
+        return;
+    }
+
+    if ((gWatched != gFormula) && !watch_point(&r, &c)) {
+        watch_stop();
+        return;
+    }
+    (void)haken_midi_watched(&value, &age);
+
+    if ((gWatched == gFormula) && ((age < WATCH_AGAIN_S) || ((now_s() - gWatchAsked) < WATCH_AGAIN_S))) {
+        return;
+    }
+
+    if (watch_point(&r, &c)) {   // asked again whenever it falls silent: an edit may have ended it
+        haken_message_clear(&m);
+        haken_cc(&m, kHakenCh16, kHakenCcRow, (uint8_t)r);
+        haken_cc(&m, kHakenCh16, kHakenCcCol, (uint8_t)c);
+        haken_cc(&m, kHakenCh16, kHakenCcMatOp, kHakenMatSelPos);
+        haken_cc(&m, kHakenCh16, kHakenCcMatOp, kHakenMatFormFloat);
+        haken_midi_send(&m);
+        gWatched     = gFormula;
+        gWatchAsked  = now_s();
+        gFormSelSent = false;
+    }
+}
+
+static void act_watch(void) {
+    gWatching = !gWatching;
+}
+
+static void draw_watch(double x, double y) {
+    char   text[48];
+    double value = 0.0, age = 0.0;
+    int    r, c;
+    bool   can = watch_point(&r, &c);
+
+    x = button(x, y, 52.0, gWatching ? "WATCHING" : "WATCH", gWatching ? (tRgb)RGB_GREEN_ON : (tRgb)RGB_GREY_7, can ? act_watch : NULL);
+
+    if (gWatching && can) {
+        if ((gWatched == gFormula) && haken_midi_watched(&value, &age)) {
+            snprintf(text, sizeof(text), "%.4f", value);
+        } else {
+            snprintf(text, sizeof(text), "...");
+        }
+        text_at(x, y + 2.0, TEXT_H + 1.0, kColourConstant, text);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1448,7 +1944,23 @@ static void draw_under(tRectangle area) {   // what the pointer or the selection
     }
     text_at(area.coord.x, y + 20.0, SMALL_H, kColourDim,
             "Click a cell, then type A-V (' after it for A'-V'), W X Y Z, 1-9, or . and digits; Delete clears, Space mutes, + and - step, arrows move. "
-            "Double-click a formula to edit it. Click a heading to choose its type.");
+            "Double-click a formula to edit it. Drag a cell to move it, Alt to copy. Click a heading to choose its type.");
+}
+
+static int gDragRow, gDragCol, gDropRow, gDropCol;
+
+static void draw_drop(void) {   // where a dragged cell would land
+    char       text[16];
+
+    if ((gDropRow < 0) || (gDragRow < 0) || (gDropRow > 16)) {
+        return;
+    }
+    tRectangle cell = {{gColX[gDropCol], gRowY[gDropRow]}, {gCellW - 1.0, gCellH - 1.0}};
+
+    cell_text(gDragRow, gDragCol, text, sizeof(text));
+    fill(cell, kColourAgain);
+    text_centred(cell, TEXT_H, kColourText, text);
+    outline(cell, kColourHeading, 1.5);
 }
 
 static void draw_matrix(tRectangle area) {
@@ -1504,6 +2016,7 @@ static void draw_matrix(tRectangle area) {
     if ((gSelRow >= 0) && (gSelCol >= 0)) {
         outline((tRectangle){{gColX[gSelCol] - 1.0, gRowY[gSelRow] - 1.0}, {gCellW + 1.0, gCellH + 1.0}}, kColourSelected, 1.5);
     }
+    draw_drop();
     draw_formula_list((tRectangle){{area.coord.x + area.size.w - LIST_W, area.coord.y}, {LIST_W, area.size.h}}, false);
 
     draw_under(area);
@@ -1511,6 +2024,9 @@ static void draw_matrix(tRectangle area) {
 
 // --- matrix input
 
+static int    gDragRow = -1, gDragCol = -1;      // the cell the press was on (notes §17)
+static int    gDropRow = -1, gDropCol = -1;      // and the one it has been dragged to
+static bool   gMenuOnRelease;
 static double gLastClickAt;
 static int    gLastClickRow = -1, gLastClickCol = -1;
 static int    gMenuRow, gMenuCol, gMenuIndex;
@@ -1678,6 +2194,13 @@ static bool matrix_heading_press(tCoord at) {
             } else {
                 open_oscfil_option_menu(grp->index, to);
             }
+        } else if ((strcmp(grp->kind, "bank") == 0) && !typeRow) {   // notes §17: its settings
+            haken_pages_show_bank(grp->index);
+        } else if ((strcmp(grp->kind, "master") == 0) && !typeRow && (at.x >= gColX[4]) && (at.x < (gColX[5] + gCellW))) {
+            gMenuIndex = (at.x < gColX[5]) ? 3 : 4;
+            open_menu(to, kReciDial, NULL, 7, gView.matPoke[gMenuIndex], pick_row_type);
+        } else if (strcmp(grp->kind, "master") == 0) {
+            panel_show(HAKEN_EDITOR_MODE, PAGE_MASTER);
         } else if (strcmp(grp->kind, "bank") == 0) {
             const uint8_t * values = (grp->index == 0) ? kBankAValues : ((grp->index == 1) ? kBankBValues : kBankCValues);
             uint32_t        count  = (grp->index == 0) ? sizeof(kBankAValues) : ((grp->index == 1) ? sizeof(kBankBValues) : sizeof(kBankCValues));
@@ -1752,23 +2275,26 @@ static bool matrix_press(tCoord at) {
     bool   chosen = (r == gSelRow) && (c == gSelCol);
 
     end_decimal(true);
-    gLastClickAt  = now;
-    gLastClickRow = r;
-    gLastClickCol = c;
+    gLastClickAt   = now;
+    gLastClickRow  = r;
+    gLastClickCol  = c;
 
     if (again && (cell_value(r, c) >= 1) && (cell_value(r, c) <= 44)) {   // to the formula
         gFormula = cell_value(r, c);
         panel_show(HAKEN_EDITOR_MODE, PAGE_FORMULAS);
         return true;
     }
+    gDragRow       = r;
+    gDragCol       = c;
+    gDropRow       = -1;
+    gMenuOnRelease = chosen && !again;
 
-    if (chosen && !again) {
-        open_cell_menu(r, c);
+    if (gMenuOnRelease) {
         return true;
     }
-    gSelRow       = r;
-    gSelCol       = c;
-    gPrimeRow     = -1;
+    gSelRow        = r;
+    gSelCol        = c;
+    gPrimeRow      = -1;
 
     if ((cell_value(r, c) >= 1) && (cell_value(r, c) <= 44)) {
         gFormula = cell_value(r, c);
@@ -1777,8 +2303,50 @@ static bool matrix_press(tCoord at) {
     return true;
 }
 
+static void matrix_drag(tCoord at) {
+    int r = -1, c = -1;
+
+    if ((gDragRow < 0) || (cell_value(gDragRow, gDragCol) == 0)) {
+        return;
+    }
+
+    if (!matrix_cell_at(at, &r, &c) || ((r == gDragRow) && (c == gDragCol))) {
+        r = -1;
+        c = -1;
+    }
+    gMenuOnRelease = gMenuOnRelease && (r < 0);
+
+    if ((r != gDropRow) || (c != gDropCol)) {
+        gDropRow = r;
+        gDropCol = c;
+        synthlib_request_redraw();
+    }
+}
+
 static void matrix_release(tCoord at) {
+    int r = gDragRow, c = gDragCol;
+
     (void)button_release(at);
+
+    if (gMenuOnRelease && (r >= 0)) {
+        open_cell_menu(r, c);
+    } else if ((r >= 0) && (gDropRow >= 0)) {   // notes §17: moved, or copied with Alt
+        uint8_t  cell   = gView.matrix[r][c];
+        uint16_t digits = gView.matDec[r][c];
+
+        one_step_begin();
+        set_cell_whole(gDropRow, gDropCol, cell, digits);
+
+        if (!alt_modifier_held()) {
+            set_cell(r, c, 0, 0);
+        }
+        one_step_end();
+        gSelRow = gDropRow;
+        gSelCol = gDropCol;
+    }
+    gMenuOnRelease = false;
+    gDragRow       = -1;
+    gDropRow       = -1;
 }
 
 static void matrix_hover(tCoord at) {
@@ -2355,7 +2923,8 @@ static void draw_formula_page(tRectangle area) {
     text_centred(gCopyButton, SMALL_H + 1.0, (tRgb)RGB_BLACK, "Copy formula from...");
     gCopyButton      = draw_button_bounds(gCopyButton);
     help_tip(gCopyButton, "Copy formula from...", help_button("Copy formula from..."));
-    draw_words(area.coord.x + 526.0, top + 22.0, editW - 526.0);
+    draw_watch(area.coord.x + 524.0, top + 20.0);
+    draw_words(area.coord.x + 650.0, top + 22.0, editW - 650.0);
 
     double boxTop = top + 44.0;
 
@@ -2575,12 +3144,6 @@ static bool formula_char(unsigned int cp) {   // a letter picks a formula
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-
-static void draw_global(tRectangle area) {
-    text_at(area.coord.x, area.coord.y, TEXT_H, kColourDim, "The C1/C2/C3 controls (macros, pedals, polyphony, master section, MIDI) come next - design.md 9.3.");
-}
-
-// ---------------------------------------------------------------------------------------------------------------
 // The CONNECTIONS page: connections.c over this sound (notes §11)
 
 static void conn_apply(const tMwEdit * edits, int count, const char * label) {
@@ -2657,22 +3220,28 @@ static void connections_page_release(tCoord at) {
     }
 }
 
-const tPanelPage kHakenEditorPages[]   = {
+tPanelPage     kHakenEditorPages[HAKEN_PAGES] = {
     {"CONNECTIONS", NULL, 0, draw_connections,  connections_page_press, connections_drag, connections_page_release, NULL        },
-    {"MATRIX",      NULL, 0, draw_matrix,       matrix_press,           NULL,             matrix_release,           matrix_hover},
+    {"MATRIX",      NULL, 0, draw_matrix,       matrix_press,           matrix_drag,      matrix_release,           matrix_hover},
     {"FORMULAS",    NULL, 0, draw_formula_page, formula_press,          formula_drag,     formula_release,          NULL        },
-    {"GLOBAL",      NULL, 0, draw_global,       NULL,                   NULL,             NULL,                     NULL        },
 };
-const uint32_t   kHakenEditorPageCount = sizeof(kHakenEditorPages) / sizeof(kHakenEditorPages[0]);
+const uint32_t kHakenEditorPageCount          = HAKEN_PAGES;
 
 void haken_editor_init(void) {
     build_names();
     connections_init(&kConnections);
+    haken_pages_init(kHakenEditorPages);
+    haken_graphs_init(&kHakenEditorPages[PAGE_GRAPHS]);
+    haken_presets_init(&kHakenEditorPages[PAGE_PRESETS]);
 }
 
 bool haken_editor_key(int key, int mods, int action) {
     if (!on_screen() || ((action != GLFW_PRESS) && (action != GLFW_REPEAT))) {
         return false;
+    }
+
+    if ((panel_page() == PAGE_PRESETS) && haken_presets_key(key, mods)) {   // a name being typed
+        return true;
     }
 
     if (mods & (GLFW_MOD_SUPER | GLFW_MOD_CONTROL)) {
@@ -2699,6 +3268,10 @@ bool haken_editor_char(unsigned int codepoint) {
 
     if (panel_page() == PAGE_FORMULAS) {
         return formula_char(codepoint);
+    }
+
+    if (panel_page() == PAGE_PRESETS) {
+        return haken_presets_char(codepoint);
     }
     return false;
 }

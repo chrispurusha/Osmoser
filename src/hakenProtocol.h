@@ -31,50 +31,70 @@ extern "C" {
 
 // Names follow Haken Audio's HakenMidi.h, so the two can be read side by side.
 enum {
-    kHakenCh1            = 0,
-    kHakenCh16           = 15,
+    kHakenCh1               = 0,
+    kHakenCh16              = 15,
 
-    kHakenCcFormSel      = 34,
-    kHakenCcMatDecLo     = 42,
-    kHakenCcMatDecHi     = 43,
-    kHakenCcRow          = 40,
-    kHakenCcCol          = 41,
-    kHakenCcMatVal       = 44,
-    kHakenCcMatOp        = 45,
-    kHakenCcStream       = 56,
-    kHakenCcFracPed      = 86,      // low 7 bits of macros m7..m48, sent just before their cc
-    kHakenCcFracPedEx    = 97,      // low 7 bits of macros m49..m90
-    kHakenCcVersHi       = 102,
-    kHakenCcVersLo       = 103,
-    kHakenCcCvcHi        = 104,
-    kHakenCcTask         = 109,
-    kHakenCcUsage        = 114,     // UsgDisp: processing usage, sent with the heartbeat
-    kHakenCcEditor       = 116,
+    kHakenCcFormSel         = 34,
+    kHakenCcMatDecLo        = 42,
+    kHakenCcMatDecHi        = 43,
+    kHakenCcRow             = 40,
+    kHakenCcCol             = 41,
+    kHakenCcMatVal          = 44,
+    kHakenCcMatOp           = 45,
+    kHakenCcBankH           = 0,
+    kHakenCcBankL           = 32,
+    kHakenCcGrid            = 51,
+    kHakenCcStream          = 56,
+    kHakenCcFracPed         = 86,   // low 7 bits of macros m7..m48, sent just before their cc
+    kHakenCcFracPedEx       = 97,   // low 7 bits of macros m49..m90
+    kHakenCcVersHi          = 102,
+    kHakenCcVersLo          = 103,
+    kHakenCcCvcHi           = 104,
+    kHakenCcTask            = 109,
+    kHakenCcStore           = 112,  // writes the edit buffer into the slot BankH and BankL chose: never without being asked
+    kHakenCcUsage           = 114,  // UsgDisp: processing usage, sent with the heartbeat
+    kHakenCcEditor          = 116,
 
-    kHakenStreamName     = 0,
-    kHakenStreamText     = 1,
-    kHakenStreamGraph    = 2,       // GraphO1 3, GraphO2 4
-    kHakenStreamGraphT0  = 5,       // GraphT1 6
-    kHakenStreamKinetic  = 11,
-    kHakenStreamBiqSin   = 12,
-    kHakenStreamConv     = 14,
-    kHakenStreamThumb    = 15,
-    kHakenStreamForm     = 19,      // s_Form_Poke
-    kHakenStreamMat      = 20,      // s_Mat_Poke
-    kHakenStreamEnd      = 127,
+    kHakenStreamName        = 0,
+    kHakenStreamText        = 1,
+    kHakenStreamGraph       = 2,    // GraphO1 3, GraphO2 4
+    kHakenStreamGraphT0     = 5,    // GraphT1 6
+    kHakenStreamFloat       = 10,
+    kHakenStreamKinetic     = 11,
+    kHakenStreamBiqSin      = 12,
+    kHakenStreamConv        = 14,
+    kHakenStreamThumb       = 15,
+    kHakenStreamForm        = 19,   // s_Form_Poke
+    kHakenStreamMat         = 20,   // s_Mat_Poke
+    kHakenStreamGraphPoke   = 21,   // GraphO1 22, GraphO2 23
+    kHakenStreamKineticPoke = 24,
+    kHakenStreamBiqSinPoke  = 25,
+    kHakenStreamConvPoke    = 26,
+    kHakenStreamEnd         = 127,
 
-    kHakenTaskConfig     = 16,      // configToMidi
-    kHakenTaskReducePoly = 10,      // tx: the instrument shows "Reduce Polyphony"
+    kHakenTaskConfig        = 16,   // configToMidi
+    kHakenTaskUserNames     = 32,   // the user presets' names, then the current configuration
+    kHakenTaskSysNames      = 39,
+    kHakenTaskSysEnd        = 40,
+    kHakenTaskSysBegin      = 49,
+    kHakenTaskUserBegin     = 54,
+    kHakenTaskUserEnd       = 55,
+    kHakenTaskReducePoly    = 10,   // tx: the instrument shows "Reduce Polyphony"
 
-    kHakenMatClear       = 125,     // ccMatOp: clear the matrix
-    kHakenMatStart       = 126,     // ccMatOp: matrix data follows
-    kHakenMatNoHilite    = 119,     // ccMatOp: ends the matrix in a configuration reply
-    kHakenMatSetMute     = 122,     // ccMatOp, after ccRow and ccCol
-    kHakenMatClrMute     = 123,
-    kHakenMatW           = 45,      // ccMatVal: the predefined W formula (gated)
-    kHakenMatDec         = 49,      // ccMatVal: a decimal constant, its digits in ccMatDecHi/Lo first
-    kHakenMatOne         = 50,      // ccMatVal: the constant 1
-    kHakenMatMuted       = 64,      // ccMatVal bit: the point is disabled
+    kHakenMatColFloat       = 106,  // ccMatOp: send the column's value as s_Float, over and over
+    kHakenMatNoFloat        = 107,
+    kHakenMatFormFloat      = 108,
+    kHakenMatSendArrays     = 114,
+    kHakenMatSelPos         = 127,
+    kHakenMatClear          = 125,  // ccMatOp: clear the matrix
+    kHakenMatStart          = 126,  // ccMatOp: matrix data follows
+    kHakenMatNoHilite       = 119,  // ccMatOp: ends the matrix in a configuration reply
+    kHakenMatSetMute        = 122,  // ccMatOp, after ccRow and ccCol
+    kHakenMatClrMute        = 123,
+    kHakenMatW              = 45,   // ccMatVal: the predefined W formula (gated)
+    kHakenMatDec            = 49,   // ccMatVal: a decimal constant, its digits in ccMatDecHi/Lo first
+    kHakenMatOne            = 50,   // ccMatVal: the constant 1
+    kHakenMatMuted          = 64,   // ccMatVal bit: the point is disabled
 };
 
 // Rows and columns of the matrix (HakenMidi.h's ccRow and ccCol values)
@@ -152,14 +172,18 @@ typedef struct {
 
 void haken_message_clear(tHakenMessage * m);
 void haken_cc(tHakenMessage * m, uint8_t channel, uint8_t cc, uint8_t value);
+void haken_program(tHakenMessage * m, uint8_t channel, uint8_t program);   // notes §7
 void haken_stream_pair(tHakenMessage * m, uint8_t a, uint8_t b);
 void haken_pokes(tHakenMessage * m, uint8_t stream, const tHakenPoke * pokes, uint32_t count);
 void haken_text_stream(tHakenMessage * m, uint8_t stream, const char * text);
+// notes §8: one "key=value" of a preset's text, and that text with it changed
+bool haken_text_field(const char * text, const char * key, char * out, size_t size);
+void haken_text_with(const char * text, const char * key, const char * value, char * out, size_t size);
 void haken_matrix_cell(tHakenMessage * m, uint8_t row, uint8_t column, uint8_t value);
 void haken_matrix_decimal(tHakenMessage * m, uint8_t row, uint8_t column, uint16_t digits);   // .0001 .. .9999
 void haken_matrix_mute(tHakenMessage * m, uint8_t row, uint8_t column, bool muted);
 void haken_formula(tHakenMessage * m, uint8_t formula, const tHakenPoke * overrides, uint32_t count);
-void haken_formula_fresh(uint8_t values[128]);                                       // a formula as the instrument starts one
+void haken_formula_fresh(uint8_t values[128]);                                      // a formula as the instrument starts one
 void haken_formula_poke(tHakenMessage * m, uint8_t formula, uint8_t id, uint8_t value);
 uint32_t haken_formula_differences(const uint8_t values[128]);                      // ids away from a fresh formula
 bool haken_formula_as_written(uint8_t formula, const uint8_t reply[128]);           // true too if never written here

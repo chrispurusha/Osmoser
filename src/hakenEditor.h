@@ -32,8 +32,8 @@ extern "C" {
 // The HAKEN mode: the whole EaganMatrix, edited live (design §9)
 #define HAKEN_EDITOR_MODE    (0)        // its index among the panel's modes: first, and shown at start
 
-extern const tPanelPage kHakenEditorPages[];
-extern const uint32_t   kHakenEditorPageCount;
+extern tPanelPage     kHakenEditorPages[];     // its control pages are written again as the sound changes
+extern const uint32_t kHakenEditorPageCount;
 
 void haken_editor_init(void);
 void haken_editor_tick(void);                            // each loop: follow the instrument, read formulas

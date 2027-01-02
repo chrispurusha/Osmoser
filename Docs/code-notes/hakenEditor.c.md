@@ -123,3 +123,35 @@ formula's new contents in a formula that nothing uses.
 
 Headings, row labels, buttons, fields and the formula list have them; a cell only when it holds something, since the line under the
 grid names every cell at once. The words: osmoserHelp.c.md.
+
+## 14. Stores (2027-01-01)
+
+Every setting that is a number with an id is in one of `hakenShared.h`'s stores: channel 1 controls, the tuning grid, the
+six macros, `s_Mat_Poke`, the convolution, the Kinetic and BiqBank/SineBank properties and the three graphs. `he_get()` and
+`he_set()` are the one way to read and change them, whichever page asks, so each change is sent once, kept in the view and
+undoable. The instrument leaves a property stream empty when the sound does not use it; `unsaid()` then gives what the
+instrument itself starts from, and the first write fills the view.
+
+A preset's name and its text are streams of their own (`he_set_text()`), up to 32 and 256 letters. `he_macro_key()`: a
+preset names knobs v and vi as `v=`/`vi=` or as the older `g1=`/`g2=`, and is written back the way it was read.
+
+Undo leaves alone the pedals and the low halves of the macros (`he_ch1_is_setting()`).
+
+## 15. Knobs turned on the instrument (2027-01-01)
+
+A knob turned on the instrument sends its channel 1 control. `follow_live()` takes only what differs from the last time it
+looked, so an edit made here meanwhile stays, and writes it into every undo step too: an undo is not to turn the
+player's knob back. It waits while something is being dragged.
+
+## 16. Watching a formula (2027-01-01)
+
+The instrument reports a matrix point's formula about ten times a second (`s_Float`) after Row, Col, MatOp 127 and
+MatOp 108. It reports nothing when 108 follows a FormSel, and an edit can end it, so it is asked again after a second of
+silence. MatOp 107 ends it: when WATCH is switched off, another page is shown or the formula is not in the matrix.
+Selecting a matrix point moves the instrument's formula selection, so `gFormSelSent` is cleared.
+
+## 17. The matrix by mouse (2027-01-01)
+
+A cell dragged onto another moves there, and with Alt is copied; one undo step. The menu of a chosen cell therefore opens
+on the release, when it was not dragged. In the headings, a bank's second row opens BANKS for it, MASTER opens its page,
+and the two recirculator columns offer the dials they can move.

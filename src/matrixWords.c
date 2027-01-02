@@ -116,6 +116,26 @@ static const tMwInput    kChosen[]        = {         // HakenMidi.h's id_q_ val
     AMOUNT("1B","peak 1 width"),  AMOUNT("2B", "peak 2 width"),    AMOUNT("3B", "peak 3 width"),
     AMOUNT("1A","peak 1 level"),  AMOUNT("2A", "peak 2 level"),    AMOUNT("3A", "peak 3 level"),
 };
+static const tMwInput    kKinetic[]       = {         // HakenMidi.h's id_k_ values
+    NOT_USED,
+    AMOUNT("A","anchor"),    AMOUNT("K", "spring"),        AMOUNT("M", "mass"),   AMOUNT("G", "gravity"),
+    AMOUNT("H","height"),    AMOUNT("V", "viscosity"),     AMOUNT("E", "bounce"), AMOUNT("P", "padding"),
+    AMOUNT("S","slipping"),  AMOUNT("Q", "quit slipping"),
+};
+static const tMwInput    kCentre          = AMOUNT("C", "centre");
+static const tMwInput    kWidth           = AMOUNT("B", "width");
+static const tMwInput    kStretch         = AMOUNT("S", "spectrum stretch");
+static const tMwInput    kSpacing[]       = {AMOUNT("sF", "spacing"), AMOUNT("qF", "spacing, curved"), AMOUNT("sA", "level spread")};
+static const tMwInput    kWidthSpread[]   = {AMOUNT("sB", "width spread"), AMOUNT("qB", "width spread, curved")};
+static const tMwInput    kAdditive2[]     = {
+    AMOUNT("I'", "second place"), AMOUNT("dF", "pitch deviation"), AMOUNT("pA", "how many partials"), AMOUNT("N", "noise below")
+};
+static const tMwInput    kPlace           = AMOUNT("I", "place in the sample");
+static const tMwInput    kGraph1[]        = {AMOUNT("1A", "graph 1 on levels"), AMOUNT("1F", "graph 1 on pitches")};
+static const tMwInput    kGraph2[]        = {AMOUNT("2A", "graph 2 on levels"), AMOUNT("2B", "graph 2 on widths"), AMOUNT("2T", "graph 2 on decay times")};
+static const tMwInput    kDecay           = AMOUNT("T", "decay time");
+static const tMwInput    kPluck           = AMOUNT("P", "where it is struck");
+static const tMwInput    kWaveDuty[]      = {AMOUNT("oD", "duty offset"), AMOUNT("W", "even or odd")};
 static const tMwInput    kPhaseSpread     = AMOUNT("sP", "phase spread");
 static const tMwInput    kUnnamed[8]      = {         // a column whose use depends on a choice this does not hold
     AMOUNT("1", "column 1"), AMOUNT("2", "column 2"), AMOUNT("3", "column 3"), AMOUNT("4", "column 4"),
@@ -214,6 +234,42 @@ void mw_block_name(const tMatrixSound * s, int block, char * out, size_t size) {
     }
 }
 
+// notes §7: the columns whose use a choice of the bank's decides; NULL for the rest
+static const tMwInput * chosen_column(const tMatrixSound * s, int bank, uint8_t type, int k) {
+    uint8_t one = s->setting[(bank == 0) ? 95 : 94];   // ColModeA1, B1
+    uint8_t two = s->setting[(bank == 0) ? 97 : 96];
+
+    if (type == 1) {                                     // BiqGraph: with 2T, two others change too
+        if ((k == 3) || (k == 4)) {
+            return (one == 2) ? ((k == 3) ? &kDecay : &kPluck) : NULL;
+        }
+        return (k == 5) ? &kGraph1[two % COUNT(kGraph1)] : ((k == 6) ? &kGraph2[one % COUNT(kGraph2)] : NULL);
+    }
+
+    if ((type == 5) && (k == 7)) {
+        return &kWaveDuty[one & 1];
+    }
+
+    if ((type == 7) && (k >= 2)) {
+        const tMwInput *const kColumns[] = {&kSpacing[two % COUNT(kSpacing)], &kWidth, &kWidthSpread[one & 1], &kCentre, &kPlace, &kStretch};
+
+        return kColumns[k - 2];
+    }
+
+    if ((type == 9) && (k >= 4)) {
+        uint8_t chosen = s->kinetic[bank][k - 4];
+
+        return &kKinetic[(chosen < COUNT(kKinetic)) ? chosen : 0];
+    }
+
+    if ((type == 10) && (k >= 2)) {
+        const tMwInput *const kColumns[] = {&kSpacing[one & 1], &kWidth, &kAdditive2[two % COUNT(kAdditive2)], &kCentre, &kPlace, &kStretch};
+
+        return kColumns[k - 2];
+    }
+    return NULL;
+}
+
 const tMwInput * mw_input(const tMatrixSound * s, int column) {
     static tMwInput recirc;
     int             block = mw_block_of_column(column);
@@ -232,6 +288,9 @@ const tMwInput * mw_input(const tMatrixSound * s, int column) {
         uint8_t t    = s->setting[91 + bank];
 
         if (bank == 2) {
+            if (t == 5) {
+                return (k == 7) ? &kWaveDuty[s->setting[94] & 1] : &kBankInput[t][k];
+            }
             return (t < COUNT(kDelayInput)) ? &kDelayInput[t][k] : ((t == 7) || (t > 8)) ? &kUnnamed[k] : &kBankInput[t][k];
         }
 
@@ -242,6 +301,10 @@ const tMwInput * mw_input(const tMatrixSound * s, int column) {
                 return &kPhaseSpread;
             }
             return (chosen < COUNT(kChosen)) ? &kChosen[chosen] : &kUnnamed[k];
+        }
+
+        if (chosen_column(s, bank, t, k) != NULL) {
+            return chosen_column(s, bank, t, k);
         }
 
         if ((t >= COUNT(kBankInput)) || ((t == 10) && (k > 1)) || ((t == 7) && (k > 1)) || ((t == 9) && (k > 3)) || ((t == 1) && (k == 7))) {

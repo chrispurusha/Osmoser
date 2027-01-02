@@ -32,6 +32,10 @@
 #include "utilsGraphics.h"
 #include "contextMenu.h"
 #include "hakenMidi.h"
+#include "hakenEditor.h"
+#include "hakenFile.h"
+#include "hakenShared.h"
+#include "panel.h"
 #include "subtractive.h"
 #include "graphics.h"
 #include "prefs.h"
@@ -71,17 +75,35 @@ static void action_send_template(int index) {
     osmoser_send_fresh_template((uint32_t)gContextMenu.items[index].param);
 }
 
+static void action_open(int index) {
+    (void)index;
+    haken_file_open();
+}
+
+static void action_save(int index) {
+    (void)index;
+    haken_file_save();
+}
+
+static void action_presets(int index) {
+    (void)index;
+    panel_show(HAKEN_EDITOR_MODE, PAGE_PRESETS);
+    synthlib_request_redraw();
+}
+
 static void open_file_menu(tCoord anchor) {
     static tMenuItem items[] = {
-        {"Quit", (tRgb)RGB_GREY_3, action_quit, 0, NULL, 0, 0.0, NULL},
-        {NULL,   (tRgb)RGB_BLACK,  NULL,        0, NULL, 0, 0.0, NULL},
+        {"Open Sound...",    (tRgb)RGB_GREY_3, action_open, 0, NULL, 0, 0.0, NULL},
+        {"Save Sound As...", (tRgb)RGB_GREY_3, action_save, 0, NULL, 0, 0.0, NULL},
+        {"Quit",             (tRgb)RGB_GREY_3, action_quit, 0, NULL, 0, 0.0, NULL},
+        {NULL,               (tRgb)RGB_BLACK,  NULL,        0, NULL, 0, 0.0, NULL},
     };
 
     open_context_menu(anchor, items, 0, 0.0);
 }
 
 static void open_instrument_menu(tCoord anchor) {
-    static tMenuItem items[7];
+    static tMenuItem items[8];
     uint32_t         count = haken_midi_port_names(gPortNames, MAX_PORTS);
     tHakenDevice     d     = haken_midi_device();
 
@@ -116,6 +138,9 @@ static void open_instrument_menu(tCoord anchor) {
         "Send Drum Template", (tRgb)RGB_GREY_3, action_send_template, OSMOSER_TEMPLATE_DRUM, NULL, 0, 0.0, NULL
     };
     items[6]          = (tMenuItem){
+        "Presets", (tRgb)RGB_GREY_3, action_presets, 0, NULL, 0, 0.0, NULL
+    };
+    items[7]          = (tMenuItem){
         0
     };
     open_context_menu(anchor, items, 0, 0.0);

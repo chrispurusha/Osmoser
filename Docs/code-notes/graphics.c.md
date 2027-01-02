@@ -246,3 +246,8 @@ up to a quarter of a second, less when a tip is due sooner, and draws a frame th
 adds no other drawing. `?` turns them on and off, last of all, so a cell being typed in has every character first.
 
 `OSMOSER_HAND="hover x y"` rests a pretended pointer there, for a picture of a tip.
+
+## 27. Mouse releases and the file browser (2027-01-01)
+
+A release goes to whichever pop-up is modal, not only to an alert: the file browser acts on it. Its scroll bars have the
+pointer before the panel does.
