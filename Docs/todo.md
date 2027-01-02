@@ -17,13 +17,11 @@ built-but-unchecked work in `to-test.md`.
 - Subtractive: stereo delay (taps T1/T2 on the Audio rows, RowTyp1 1) and a chorus (VDelay is per voice); the recirculator as reverb with a type choice
 - Subtractive: if MIDI clock cannot reach the formulas, Osmoser follows clock itself and writes the delay time (works only while it runs)
 - Subtractive: read a few analogue factory presets back from the instrument (play the archive into the edit buffer, Task 16 + every FormSel) to get their types and formulas in documented form
-- Subtractive: OSC fine tune (X Trim, .05 cent steps)
 - Subtractive: the previous preset's convolution settings when sending the template (AudIn, RoundRate, EQ mix and compressor mix are now put to neutral)
 - Subtractive: release on a knob via Blend into a secondary persistence (Overlay Guide's filter-cutoff example)
 - Subtractive: scale WaveBank level by voice count, so Voices does not change loudness
 - Save and load the panel as a file
 - Instrument menu: show "no port" and "Haken Editor holds the port" clearly
-- About box (the icon is SynthPatchLibEdit's new one since 2026-12-12, as the owner asked)
 - Recognise layouts written by older Osmoser versions, or say why a near-match is refused
 - If the keepalive does not make the instrument announce preset changes, poll the configuration (or the name) every few seconds
 
@@ -44,10 +42,8 @@ built-but-unchecked work in `to-test.md`.
 ## Comms (both modes, design §9.4)
 
 - Full template upload: formulas go whole (clear keeps formulas); differences only if the formulas were read since the last preset load - probably not worth it
-- Answers instead of fixed waits after uploads (see "Upload speed" above)
 - Subtractive block switches take about 10 s: they sit out the whole 5 s settle after the routing cells; ask for the configuration sooner and retry (findings 2026-12-18)
 - Measure MatOp 124 (matRefresh) as a lighter re-read than Task 16
-- The random silence after uploads (first item above)
 
 ## More template editors (design §10)
 
